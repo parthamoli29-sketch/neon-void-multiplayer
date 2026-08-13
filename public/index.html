@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Neon Void | Ep!stien Edition</title>
+    <title>Neon Void | Co-Owner Edition</title>
     <script src="/socket.io/socket.io.js"></script>
     <style>
         :root {
@@ -13,6 +13,8 @@
             --shop-glow: 0 0 15px #ffaa00, 0 0 30px #ffaa00;
             --admin-color: #ff0055;
             --admin-glow: 0 0 20px #ff0055, 0 0 40px #ff0055;
+            --owner-gold: #ffd700;
+            --owner-glow: 0 0 20px #ffd700, 0 0 40px #ffd700;
             --diamond-color: #00bfff;
             --diamond-glow: 0 0 15px #00bfff, 0 0 30px #00bfff;
         }
@@ -188,6 +190,7 @@
         <button onclick="selectMode('multiplayer')" style="border-color: var(--shop-color); color: var(--shop-color);">1V1 MULTIPLAYER</button>
         <button onclick="openProfileModal()" style="border-color: var(--diamond-color); color: var(--diamond-color);">VIEW PROFILE / INSPECT</button>
         <button id="admin-panel-btn" onclick="openAdminModal()" style="border-color: var(--admin-color); color: var(--admin-color); display:none;">ADMIN & GIFT SHOP</button>
+        <button id="owner-shop-btn" onclick="openOwnerShopModal()" style="border-color: var(--owner-gold); color: var(--owner-gold); display:none; box-shadow: var(--owner-glow);">👑 OWNER BLACK MARKET SHOP</button>
     </div>
 
     <!-- User Bar -->
@@ -232,22 +235,27 @@
             <p style="font-size:12px; color:#aaa;">Send cheap diamond gifts (Costs 💎10)</p>
             <input type="text" id="gift-target" placeholder="Recipient Username" style="width:90%; padding:8px; background:black; border:1px solid var(--admin-color); color:white; border-radius:4px; margin-bottom:8px;">
             <button onclick="sendGift()" style="font-size:14px; border-color:var(--admin-color); color:var(--admin-color);">SEND GIFT (+1000 COINS)</button>
-            
-            <div id="owner-controls" style="margin-top:20px; border-top:1px solid #333; padding-top:10px; display:none;">
-                <h4 style="color:var(--shop-color); margin:5px 0;">OWNER PANEL</h4>
-                <input type="text" id="manage-target" placeholder="Username" style="width:90%; padding:6px; background:black; border:1px solid var(--shop-color); color:white; border-radius:4px; margin-bottom:6px;">
-                <div style="display:flex; gap:5px; justify-content:center; flex-wrap:wrap;">
-                    <button onclick="ownerAction('promoteOwner')" style="font-size:10px; padding:6px; border-color:var(--shop-color); color:var(--shop-color);">Make Owner</button>
-                    <button onclick="ownerAction('promote')" style="font-size:10px; padding:6px;">Make Admin</button>
-                    <button onclick="ownerAction('ban')" style="font-size:10px; padding:6px; border-color:#ff4444; color:#ff4444;">Ban User</button>
-                </div>
-                <button onclick="claimOwnerWealth()" style="margin-top:8px; width:90%; font-size:11px; padding:8px; border-color:var(--shop-color); color:var(--shop-color);">CLAIM 1B COINS & DIAMONDS</button>
-            </div>
             <button onclick="closeModals()" style="margin-top:15px; font-size:12px;">CLOSE</button>
         </div>
     </div>
 
-    <div id="credits">MADE BY Ep!stien</div>
+    <!-- Owner Black Market Shop Modal -->
+    <div id="owner-shop-modal" class="modal">
+        <div class="modal-content" style="border-color: var(--owner-gold); box-shadow: var(--owner-glow);">
+            <h2 style="color: var(--owner-gold);">👑 OWNER BLACK MARKET</h2>
+            <p style="font-size:12px; color:#ffd700;">Exclusive tools & items for Co-Owners Ep!stien & V1rus</p>
+            
+            <div style="display:flex; flex-direction:column; gap:10px; margin-top:15px;">
+                <button onclick="claimOwnerWealth()" style="font-size:12px; padding:10px; border-color:var(--owner-gold); color:var(--owner-gold);">💰 Claim +1,000,000,000 Wealth</button>
+                <button onclick="ownerGodModeRoll()" style="font-size:12px; padding:10px; border-color:var(--owner-gold); color:var(--owner-gold);">⚡ Toggle God Mode Multiplier (ON)</button>
+                <button onclick="ownerClearServerData()" style="font-size:12px; padding:10px; border-color:#ff4444; color:#ff4444;">🚨 Broadcast Server Announcement</button>
+            </div>
+
+            <button onclick="closeModals()" style="margin-top:20px; font-size:12px;">CLOSE</button>
+        </div>
+    </div>
+
+    <div id="credits">NEON VOID</div>
 
     <script>
         const socket = io();
@@ -257,6 +265,7 @@
         let diamonds = 0;
         let userPasses = {};
         let adminCharmEquipped = false;
+        let ownerGodMode = true;
         let gameMode = 'solo';
         let rollsLeft = 10;
 
@@ -297,7 +306,7 @@
                 document.getElementById('admin-charm-btn').style.display = 'inline-block';
             }
             if (userRole === 'owner') {
-                document.getElementById('owner-controls').style.display = 'block';
+                document.getElementById('owner-shop-btn').style.display = 'inline-block';
             }
         });
 
@@ -323,8 +332,8 @@
         });
 
         function handleRoll() {
-            const rollCost = 100;
-            if (coins < rollCost) {
+            const rollCost = userRole === 'owner' ? 0 : 100;
+            if (coins < rollCost && userRole !== 'owner') {
                 document.getElementById('status-msg').innerText = "Not enough coins! (Need 100)";
                 return;
             }
@@ -337,25 +346,23 @@
             setTimeout(() => {
                 roller.classList.remove('spinning');
                 let chance = Math.random() * 100;
-                let jackpotChance = adminCharmEquipped ? 28 : 3;
+                let jackpotChance = (userRole === 'owner' && ownerGodMode) ? 100 : (adminCharmEquipped ? 28 : 3);
 
                 let earned = 0;
                 let result = "NULL";
 
                 if (chance < jackpotChance) {
-                    result = "JACKPOT (+5000)";
-                    earned = 5000;
-                } else if (chance < jackpotChance + 20) {
+                    result = "OWNER JACKPOT (+50,000)";
+                    earned = 50000;
+                } else {
                     result = "+500 COINS";
                     earned = 500;
-                } else {
-                    result = "NULL";
                 }
 
                 roller.innerText = result;
                 rollsLeft--;
                 socket.emit('playerRoll', { earned, rollsLeft, result });
-            }, 1500);
+            }, 1000);
         }
 
         socket.on('rollUpdate', (data) => {
@@ -378,6 +385,7 @@
 
         function openProfileModal() { document.getElementById('profile-modal').style.display = 'flex'; }
         function openAdminModal() { document.getElementById('admin-modal').style.display = 'flex'; }
+        function openOwnerShopModal() { document.getElementById('owner-shop-modal').style.display = 'flex'; }
         function closeModals() { document.querySelectorAll('.modal').forEach(m => m.style.display = 'none'); }
 
         function inspectUser() {
@@ -409,18 +417,23 @@
 
         socket.on('giftError', (msg) => { alert(msg); });
 
-        function ownerAction(action) {
-            const targetUser = document.getElementById('manage-target').value.trim();
-            socket.emit('adminAction', { action, targetUser });
-        }
-
         function claimOwnerWealth() {
             if (userRole !== 'owner') return alert('Unauthorized!');
             coins += 1000000000;
             diamonds += 1000000000;
             document.getElementById('coin-meter').innerText = coins;
             document.getElementById('diamond-meter').innerText = diamonds;
-            alert('Owner Wealth Claimed: +1,000,000,000 Coins & Diamonds!');
+            alert('Owner Black Market: +1,000,000,000 Coins & Diamonds Claimed!');
+        }
+
+        function ownerGodModeRoll() {
+            ownerGodMode = !ownerGodMode;
+            alert(`Owner God Mode Multiplier is now: ${ownerGodMode ? 'ON' : 'OFF'}`);
+        }
+
+        function ownerClearServerData() {
+            const msg = prompt("Enter announcement message to broadcast to all players:");
+            if(msg) socket.emit('adminAction', { action: 'broadcast', message: msg });
         }
     </script>
 </body>

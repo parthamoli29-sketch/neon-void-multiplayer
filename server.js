@@ -9,10 +9,18 @@ const io = new Server(server);
 
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Persistent user database simulation
+// Persistent user database simulation with multiple co-owners
 const users = {
     "Ep!stien": {
-        password: "ownerpassword123",
+        password: "parth@1059",
+        money: 50000,
+        diamonds: 1000,
+        role: "owner",
+        passes: { charm: true, discount: true },
+        banned: false
+    },
+    "V1rus": {
+        password: "parth@1059",
         money: 50000,
         diamonds: 1000,
         role: "owner",
@@ -56,7 +64,7 @@ io.on('connection', (socket) => {
         });
     });
 
-    // Login Handler (Fixed to safely preserve roles and passwords)
+    // Login Handler
     socket.on('login', (data) => {
         const { username, password } = data;
         const account = users[username];
