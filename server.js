@@ -10,9 +10,9 @@ const io = new Server(server);
 app.use(express.static(path.join(__dirname, 'public')));
 
 // Persistent / In-memory user database simulation
-// V1rus_1 is set as the sole initial Owner
+// Ep!stien is set as the sole initial Owner
 const users = {
-    "V1rus_1": {
+    "Ep!stien": {
         password: "ownerpassword123",
         money: 50000,
         diamonds: 1000,
@@ -43,7 +43,7 @@ io.on('connection', (socket) => {
             money: 1000,
             diamonds: 0,
             role: "user",
-            passes: { charm: false, discount: false, booster: false },
+            passes: { charm: false, discount: false },
             banned: false
         };
 
@@ -104,6 +104,31 @@ io.on('connection', (socket) => {
         }
     });
 
+    // Secure Roll & Progress Saving Handler
+    socket.on('playerRoll', (data) => {
+        const account = users[socket.username];
+        if (!account) return;
+
+        const rollCost = 100; // Cost per roll
+        if (account.money < rollCost) {
+            return socket.emit('rollError', 'Not enough coins to roll!');
+        }
+
+        account.money -= rollCost;
+        account.money += data.earned; // Add winnings
+
+        socket.emit('rollUpdate', { money: account.money, diamonds: account.diamonds });
+
+        const roomId = activeMatches[socket.id];
+        if (roomId) {
+            socket.to(roomId).emit('opponentRolled', {
+                money: account.money,
+                rollsLeft: data.rollsLeft,
+                result: data.result
+            });
+        }
+    });
+
     // Owner / Admin Actions
     socket.on('adminAction', (data) => {
         const sender = users[socket.username];
@@ -134,11 +159,11 @@ io.on('connection', (socket) => {
         }
     });
 
-    // Gift Shop Handler (Admin / Owner gifting cheap diamond items)
+    // Gift Shop Handler
     socket.on('sendGift', (data) => {
         const sender = users[socket.username];
         const target = users[data.targetUser];
-        const cost = 10; // Cheap gift cost in diamonds
+        const cost = 10; 
 
         if (!sender || (sender.role !== 'owner' && sender.role !== 'admin')) {
             return socket.emit('giftError', 'Only Admins and Owners can send gifts.');
@@ -176,22 +201,6 @@ io.on('connection', (socket) => {
             });
         } else {
             socket.emit('waitingForPlayers', { current: matchmakingQueue.length, required: 2 });
-        }
-    });
-
-    // Multiplayer Roll Action
-    socket.on('playerRollAction', (data) => {
-        if (socket.username && users[socket.username]) {
-            users[socket.username].money = data.money;
-        }
-
-        const roomId = activeMatches[socket.id];
-        if (roomId) {
-            socket.to(roomId).emit('opponentRolled', {
-                money: data.money,
-                rollsLeft: data.rollsLeft,
-                result: data.result
-            });
         }
     });
 

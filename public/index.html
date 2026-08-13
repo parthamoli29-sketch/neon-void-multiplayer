@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Neon Void | V1rus Edition</title>
+    <title>Neon Void | Ep!stien Edition</title>
     <script src="/socket.io/socket.io.js"></script>
     <style>
         :root {
@@ -208,7 +208,7 @@
             <div id="roller-text">READY</div>
         </div>
         <div style="display:flex; flex-direction:column; align-items:center;">
-            <button id="roll-btn" onclick="handleRoll()">ROLL</button>
+            <button id="roll-btn" onclick="handleRoll()">ROLL (COST 100)</button>
             <button id="admin-charm-btn" onclick="toggleAdminCharm()" style="border-color:var(--admin-color); color:var(--admin-color); display:none;">⚡ EQUIP ADMIN CHARM (OFF)</button>
             <div id="status-msg" style="margin-top:10px; font-weight:bold; height:20px;"></div>
         </div>
@@ -247,7 +247,7 @@
         </div>
     </div>
 
-    <div id="credits">MADE BY V1RUS</div>
+    <div id="credits">MADE BY Ep!stien</div>
 
     <script>
         const socket = io();
@@ -323,6 +323,12 @@
         });
 
         function handleRoll() {
+            const rollCost = 100;
+            if (coins < rollCost) {
+                document.getElementById('status-msg').innerText = "Not enough coins! (Need 100)";
+                return;
+            }
+
             const roller = document.getElementById('roller-text');
             const statusMsg = document.getElementById('status-msg');
             roller.classList.add('spinning');
@@ -331,7 +337,7 @@
             setTimeout(() => {
                 roller.classList.remove('spinning');
                 let chance = Math.random() * 100;
-                let jackpotChance = adminCharmEquipped ? 28 : 3; // Admin charm gives 25% extra luck
+                let jackpotChance = adminCharmEquipped ? 28 : 3;
 
                 let earned = 0;
                 let result = "NULL";
@@ -346,17 +352,23 @@
                     result = "NULL";
                 }
 
-                coins += earned;
-                document.getElementById('coin-meter').innerText = coins;
                 roller.innerText = result;
-                statusMsg.innerText = earned > 0 ? `Won +${earned} Coins` : "Nothing";
-
-                if (gameMode === 'multiplayer') {
-                    rollsLeft--;
-                    socket.emit('playerRollAction', { money: coins, rollsLeft, result });
-                }
+                rollsLeft--;
+                socket.emit('playerRoll', { earned, rollsLeft, result });
             }, 1500);
         }
+
+        socket.on('rollUpdate', (data) => {
+            coins = data.money;
+            diamonds = data.diamonds;
+            document.getElementById('coin-meter').innerText = coins;
+            document.getElementById('diamond-meter').innerText = diamonds;
+            document.getElementById('status-msg').innerText = "Roll complete & saved!";
+        });
+
+        socket.on('rollError', (msg) => {
+            document.getElementById('status-msg').innerText = msg;
+        });
 
         function toggleAdminCharm() {
             adminCharmEquipped = !adminCharmEquipped;
