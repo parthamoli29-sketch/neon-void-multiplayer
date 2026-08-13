@@ -1,132 +1,117 @@
 const express = require('express');
-const http = http = require('http');
+const http = require('http');
 const { Server } = require('socket.io');
+const path = require('path');
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
-app.use(express.static('public'));
+// Serve static files from the public directory
+app.use(express.static(path.join(__dirname, 'public')));
 
-// Database simulation for user accounts: { username: { password, money, rollsLeft } }
-const users = {};
-const activeSessions = {}; // socket.id -> username
-
-let waitingPlayers = []; 
-const matches = {};   
-const MAX_PLAYERS = 5;
+// In-memory database simulation (replace with MongoDB or SQL for production permanence)
+const users = {}; // { username: { password, money, rollsLeft } }
+let matchmakingQueue = [];
+let activeMatches = {}; // socketId -> roomId
 
 io.on('connection', (socket) => {
-    console.log(`Connected: ${socket.id}`);
+    console.log(`User connected: ${socket.id}`);
 
-    // Handle account registration
+    // Registration Handler
     socket.on('register', (data) => {
         const { username, password } = data;
-        if (!username || !password) {
-            return socket.emit('authError', 'Username and password required.');
-        }
         if (users[username]) {
-            return socket.emit('authError', 'Username is already taken!');
+            socket.emit('authError', 'Username already taken.');
+        } else {
+            users[username] = {
+                password: password,
+                money: 1000,
+                rollsLeft: 10
+            };
+            socket.username = username;
+            socket.emit('authSuccess', {
+                username: username,
+                money: users[username].money,
+                rollsLeft: users[username].rollsLeft
+            });
+            console.log(`User registered & logged in: ${username}`);
         }
-
-        // Create new account
-        users[username] = { password, money: 0, rollsLeft: 10 };
-        activeSessions[socket.id] = username;
-        
-        socket.emit('authSuccess', { username, money: 0, rollsLeft: 10 });
-        console.log(`User registered and logged in: ${username}`);
     });
 
-    // Handle login
+    // Login Handler
     socket.on('login', (data) => {
         const { username, password } = data;
-        if (!users[username] || users[username].password !== password) {
-            return socket.emit('authError', 'Invalid username or password.');
-        }
-
-        activeSessions[socket.id] = username;
-        socket.emit('authSuccess', { 
-            username, 
-            money: users[username].money, 
-            rollsLeft: users[username].rollsLeft 
-        });
-        console.log(`User logged in: ${username}`);
-    });
-
-    // Enter matchmaking queue after successful login
-    socket.on('joinQueue', () => {
-        const username = activeSessions[socket.id];
-        if (!username) return;
-
-        socket.status = 'lobby';
-        if (!waitingPlayers.includes(socket.id)) {
-            waitingPlayers.push(socket.id);
-        }
-
-        if (waitingPlayers.length >= MAX_PLAYERS) {
-            const matchPlayers = waitingPlayers.splice(0, MAX_PLAYERS);
-            const matchId = 'match_' + Date.now();
-
-            matches[matchId] = { players: {} };
-
-            matchPlayers.forEach(id => {
-                const playerSocket = io.sockets.sockets.get(id);
-                if (playerSocket) {
-                    const pName = activeSessions[id];
-                    playerSocket.join(matchId);
-                    playerSocket.status = 'in-match';
-                    playerSocket.currentMatch = matchId;
-                    
-                    matches[matchId].players[id] = {
-                        username: pName,
-                        money: users[pName].money,
-                        rollsLeft: users[pName].rollsLeft
-                    };
-                }
-            });
-
-            io.to(matchId).emit('startMatch', { matchId, players: matches[matchId].players });
+        if (!users[username]) {
+            socket.emit('authError', 'User not found. Please sign up.');
+        } else if (users[username].password !== password) {
+            socket.emit('authError', 'Incorrect password.');
         } else {
-            socket.emit('waitingForPlayers', { current: waitingPlayers.length, required: MAX_PLAYERS });
+            socket.username = username;
+            socket.emit('authSuccess', {
+                username: username,
+                money: users[username].money,
+                rollsLeft: users[username].rollsLeft
+            });
+            console.log(`User logged in: ${username}`);
         }
     });
 
-    // Handle rolls inside match
+    // Multiplayer Matchmaking Queue Handler
+    socket.on('joinQueue', () => {
+        if (!matchmakingQueue.includes(socket)) {
+            matchmakingQueue.push(socket);
+            console.log(`Player entered queue: ${socket.id} (Queue size: ${matchmakingQueue.length})`);
+        }
+
+        // Check if we have at least 2 players to start a match
+        if (matchmakingQueue.length >= 2) {
+            const player1 = matchmakingQueue.shift();
+            const player2 = matchmakingQueue.shift();
+            const roomId = `room_${Date.now()}`;
+
+            player1.join(roomId);
+            player2.join(roomId);
+
+            activeMatches[player1.id] = roomId;
+            activeMatches[player2.id] = roomId;
+
+            io.to(roomId).emit('startMatch', { roomId });
+            console.log(`Match started in room: ${roomId} between ${player1.id} and ${player2.id}`);
+        } else {
+            socket.emit('waitingForPlayers', { current: matchmakingQueue.length, required: 2 });
+        }
+    });
+
+    // Live Player Roll Actions inside Multiplayer
     socket.on('playerRollAction', (data) => {
-        const matchId = socket.currentMatch;
-        const username = activeSessions[socket.id];
-        if (matchId && matches[matchId] && matches[matchId].players[socket.id]) {
-            matches[matchId].players[socket.id].money = data.money;
-            matches[matchId].players[matchId].rollsLeft = data.rollsLeft;
-            
-            // Save data permanently to user profile
-            if (users[username]) {
-                users[username].money = data.money;
-                users[username].rollsLeft = data.rollsLeft;
-            }
+        // Update user state if logged in
+        if (socket.username && users[socket.username]) {
+            users[socket.username].money = data.money;
+            users[socket.username].rollsLeft = data.rollsLeft;
+        }
 
-            socket.to(matchId).emit('opponentRolled', data);
+        // Broadcast roll result to opponent in the same room
+        const roomId = activeMatches[socket.id];
+        if (roomId) {
+            socket.to(roomId).emit('opponentRolled', {
+                money: data.money,
+                rollsLeft: data.rollsLeft,
+                result: data.result
+            });
         }
     });
 
+    // Disconnect Handler
     socket.on('disconnect', () => {
-        console.log(`Disconnected: ${socket.id}`);
-        delete activeSessions[socket.id];
-        waitingPlayers = waitingPlayers.filter(id => id !== socket.id);
-
-        for (const matchId in matches) {
-            if (matches[matchId].players[socket.id]) {
-                delete matches[matchId].players[socket.id];
-                socket.to(matchId).emit('updateMatchPlayers', matches[matchId].players);
-                if (Object.keys(matches[matchId].players).length === 0) {
-                    delete matches[matchId];
-                }
-            }
-        }
+        console.log(`User disconnected: ${socket.id}`);
+        // Remove from queue if present
+        matchmakingQueue = matchmakingQueue.filter(s => s !== socket);
+        delete activeMatches[socket.id];
     });
 });
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
-    console.log(`Server running on http://localhost:${PORT}`);
+    console.log(`Server running on port ${PORT}`);
 });
