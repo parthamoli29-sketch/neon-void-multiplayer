@@ -9,8 +9,7 @@ const io = new Server(server);
 
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Persistent / In-memory user database simulation
-// Ep!stien is set as the sole initial Owner
+// Persistent user database simulation
 const users = {
     "Ep!stien": {
         password: "ownerpassword123",
@@ -23,7 +22,7 @@ const users = {
 };
 
 let matchmakingQueue = [];
-let activeMatches = {}; // socketId -> roomId
+let activeMatches = {};
 
 io.on('connection', (socket) => {
     console.log(`User connected: ${socket.id}`);
@@ -57,7 +56,7 @@ io.on('connection', (socket) => {
         });
     });
 
-    // Login Handler
+    // Login Handler (Fixed to safely preserve roles and passwords)
     socket.on('login', (data) => {
         const { username, password } = data;
         const account = users[username];
@@ -72,12 +71,6 @@ io.on('connection', (socket) => {
             return socket.emit('authError', 'Incorrect password.');
         }
 
-        // Give admins/owners 500 free diamonds if they haven't claimed it yet
-        if ((account.role === 'admin' || account.role === 'owner') && account.diamonds < 500 && !account.diamondClaimed) {
-            account.diamonds += 500;
-            account.diamondClaimed = true;
-        }
-
         socket.username = username;
         socket.emit('authSuccess', {
             username: username,
@@ -88,7 +81,7 @@ io.on('connection', (socket) => {
         });
     });
 
-    // Profile Inspection (Public view for anyone)
+    // Profile Inspection
     socket.on('inspectProfile', (targetUsername) => {
         const target = users[targetUsername];
         if (target) {
@@ -109,13 +102,13 @@ io.on('connection', (socket) => {
         const account = users[socket.username];
         if (!account) return;
 
-        const rollCost = 100; // Cost per roll
+        const rollCost = 100;
         if (account.money < rollCost) {
             return socket.emit('rollError', 'Not enough coins to roll!');
         }
 
         account.money -= rollCost;
-        account.money += data.earned; // Add winnings
+        account.money += data.earned;
 
         socket.emit('rollUpdate', { money: account.money, diamonds: account.diamonds });
 
@@ -141,17 +134,9 @@ io.on('connection', (socket) => {
 
         if (data.action === 'promoteOwner' && sender.role === 'owner') {
             target.role = 'owner';
-            if (!target.diamondClaimed) {
-                target.diamonds += 500;
-                target.diamondClaimed = true;
-            }
             io.emit('globalMsg', `${data.targetUser} has been promoted to Owner by the Owner!`);
         } else if (data.action === 'promote' && sender.role === 'owner') {
             target.role = 'admin';
-            if (!target.diamondClaimed) {
-                target.diamonds += 500;
-                target.diamondClaimed = true;
-            }
             io.emit('globalMsg', `${data.targetUser} has been promoted to Admin by the Owner!`);
         } else if (data.action === 'ban' && sender.role === 'owner') {
             target.banned = true;
