@@ -7,203 +7,84 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
-app.use(express.static(path.join(__dirname, 'public')));
+// Serve static files (like your index.html)
+app.use(express.static(__dirname));
 
-// Persistent user database simulation with multiple co-owners
-const users = {
-    "Ep!stien": {
-        password: "parth@1059",
-        money: 50000,
-        diamonds: 1000,
-        role: "owner",
-        passes: { charm: true, discount: true },
-        banned: false
-    },
-    "V1rus": {
-        password: "parth@1059",
-        money: 50000,
-        diamonds: 1000,
-        role: "owner",
-        passes: { charm: true, discount: true },
-        banned: false
-    }
-};
+app.get('/', (req, res) => {
+    res.sendFile(path.join(__dirname, 'index.html'));
+});
 
-let matchmakingQueue = [];
-let activeMatches = {};
+// State Management
+let waitingQueue = [];
+let activeRooms = {};
 
 io.on('connection', (socket) => {
-    console.log(`User connected: ${socket.id}`);
+    console.log(`[+] Player connected: ${socket.id}`);
 
-    // Registration Handler
-    socket.on('register', (data) => {
-        const { username, password } = data;
-        if (!username || !password) {
-            return socket.emit('authError', 'Please fill in all fields.');
-        }
-        if (users[username]) {
-            return socket.emit('authError', 'Username already taken.');
-        }
+    // Handle 1v1 Queue
+    socket.on('joinQueue', (userData) => {
+        // Prevent duplicate queue entries
+        if (waitingQueue.some(p => p.id === socket.id)) return;
 
-        users[username] = {
-            password: password,
-            money: 1000,
-            diamonds: 0,
-            role: "user",
-            passes: { charm: false, discount: false },
-            banned: false
-        };
+        console.log(`[QUEUE] Player joined: ${socket.id}`);
+        waitingQueue.push({ id: socket.id, socket: socket, name: userData?.username || 'Player' });
 
-        socket.username = username;
-        socket.emit('authSuccess', {
-            username: username,
-            money: users[username].money,
-            diamonds: users[username].diamonds,
-            role: users[username].role,
-            passes: users[username].passes
-        });
-    });
+        // Matchmaking Logic (2 Players Found)
+        if (waitingQueue.length >= 2) {
+            const player1 = waitingQueue.shift();
+            const player2 = waitingQueue.shift();
 
-    // Login Handler
-    socket.on('login', (data) => {
-        const { username, password } = data;
-        const account = users[username];
+            const roomId = `room_${player1.id}_${player2.id}`;
+            player1.socket.join(roomId);
+            player2.socket.join(roomId);
 
-        if (!account) {
-            return socket.emit('authError', 'User not found.');
-        }
-        if (account.banned) {
-            return socket.emit('authError', 'This account has been banned by the Owner.');
-        }
-        if (account.password !== password) {
-            return socket.emit('authError', 'Incorrect password.');
-        }
+            activeRooms[roomId] = {
+                players: [player1.id, player2.id],
+                scores: { [player1.id]: 0, [player2.id]: 0 }
+            };
 
-        socket.username = username;
-        socket.emit('authSuccess', {
-            username: username,
-            money: account.money,
-            diamonds: account.diamonds,
-            role: account.role,
-            passes: account.passes
-        });
-    });
-
-    // Profile Inspection
-    socket.on('inspectProfile', (targetUsername) => {
-        const target = users[targetUsername];
-        if (target) {
-            socket.emit('profileData', {
-                username: targetUsername,
-                money: target.money,
-                diamonds: target.diamonds,
-                passes: target.passes,
-                role: target.role
+            // Notify both players
+            io.to(roomId).emit('matchStart', {
+                roomId: roomId,
+                opponents: [player1.name, player2.name]
             });
-        } else {
-            socket.emit('authError', 'Player not found.');
+
+            console.log(`[MATCH] Created room: ${roomId}`);
         }
     });
 
-    // Secure Roll & Progress Saving Handler
-    socket.on('playerRoll', (data) => {
-        const account = users[socket.username];
-        if (!account) return;
-
-        const rollCost = 100;
-        if (account.money < rollCost) {
-            return socket.emit('rollError', 'Not enough coins to roll!');
-        }
-
-        account.money -= rollCost;
-        account.money += data.earned;
-
-        socket.emit('rollUpdate', { money: account.money, diamonds: account.diamonds });
-
-        const roomId = activeMatches[socket.id];
-        if (roomId) {
+    // Handle Multiplayer Rolls
+    socket.on('multiplayerRoll', (data) => {
+        const { roomId, result, coinsWon } = data;
+        if (activeRooms[roomId]) {
+            // Broadcast roll result to opponent
             socket.to(roomId).emit('opponentRolled', {
-                money: account.money,
-                rollsLeft: data.rollsLeft,
-                result: data.result
+                playerId: socket.id,
+                result: result,
+                coinsWon: coinsWon
             });
         }
     });
 
-    // Owner / Admin Actions
-    socket.on('adminAction', (data) => {
-        const sender = users[socket.username];
-        if (!sender || (sender.role !== 'owner' && sender.role !== 'admin')) {
-            return socket.emit('actionError', 'Unauthorized action.');
-        }
-
-        const target = users[data.targetUser];
-        if (!target) return socket.emit('actionError', 'Target user does not exist.');
-
-        if (data.action === 'promoteOwner' && sender.role === 'owner') {
-            target.role = 'owner';
-            io.emit('globalMsg', `${data.targetUser} has been promoted to Owner by the Owner!`);
-        } else if (data.action === 'promote' && sender.role === 'owner') {
-            target.role = 'admin';
-            io.emit('globalMsg', `${data.targetUser} has been promoted to Admin by the Owner!`);
-        } else if (data.action === 'ban' && sender.role === 'owner') {
-            target.banned = true;
-            io.emit('globalMsg', `${data.targetUser} has been banned by the Owner.`);
-        }
-    });
-
-    // Gift Shop Handler
-    socket.on('sendGift', (data) => {
-        const sender = users[socket.username];
-        const target = users[data.targetUser];
-        const cost = 10; 
-
-        if (!sender || (sender.role !== 'owner' && sender.role !== 'admin')) {
-            return socket.emit('giftError', 'Only Admins and Owners can send gifts.');
-        }
-        if (!target) return socket.emit('giftError', 'Target player not found.');
-        if (sender.diamonds < cost) return socket.emit('giftError', 'Not enough diamonds (Needs 💎10).');
-
-        sender.diamonds -= cost;
-        target.money += data.coinBonus || 1000;
-        
-        socket.emit('giftSuccess', { diamonds: sender.diamonds });
-        io.emit('globalMsg', `${socket.username} gifted 💎 items (+1000 Coins) to ${data.targetUser}!`);
-    });
-
-    // Matchmaking Queue Handler
-    socket.on('joinQueue', () => {
-        if (!matchmakingQueue.includes(socket)) {
-            matchmakingQueue.push(socket);
-        }
-
-        if (matchmakingQueue.length >= 2) {
-            const player1 = matchmakingQueue.shift();
-            const player2 = matchmakingQueue.shift();
-            const roomId = `room_${Date.now()}`;
-
-            player1.join(roomId);
-            player2.join(roomId);
-
-            activeMatches[player1.id] = roomId;
-            activeMatches[player2.id] = roomId;
-
-            io.to(roomId).emit('startMatch', { 
-                p1: player1.username, 
-                p2: player2.username 
-            });
-        } else {
-            socket.emit('waitingForPlayers', { current: matchmakingQueue.length, required: 2 });
-        }
-    });
-
+    // Handle Disconnection
     socket.on('disconnect', () => {
-        matchmakingQueue = matchmakingQueue.filter(s => s !== socket);
-        delete activeMatches[socket.id];
+        console.log(`[-] Player disconnected: ${socket.id}`);
+        waitingQueue = waitingQueue.filter(p => p.id !== socket.id);
+        
+        // Clean up rooms
+        for (const [roomId, room] of Object.entries(activeRooms)) {
+            if (room.players.includes(socket.id)) {
+                io.to(roomId).emit('opponentLeft');
+                delete activeRooms[roomId];
+            }
+        }
     });
 });
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
-    console.log(`Server running on port ${PORT}`);
+    console.log(`\n=================================`);
+    console.log(`🚀 NEON VOID SERVER LIVE ON PORT ${PORT}`);
+    console.log(`👉 Open http://localhost:${PORT} in your browser`);
+    console.log(`=================================\n`);
 });

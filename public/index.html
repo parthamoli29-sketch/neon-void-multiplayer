@@ -3,12 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Neon Void | Co-Owner Edition</title>
+    <title>Neon Void | Ultimate Owner Edition</title>
     <script src="/socket.io/socket.io.js"></script>
     <style>
         :root {
             --neon-color: #00ffcc;
             --neon-glow: 0 0 15px #00ffcc, 0 0 30px #00ffcc;
+            --jackpot-color: #ff00ff;
+            --jackpot-glow: 0 0 20px #ff00ff, 0 0 40px #ff00ff;
+            --restart-color: #ff4444;
             --shop-color: #ffaa00;
             --shop-glow: 0 0 15px #ffaa00, 0 0 30px #ffaa00;
             --admin-color: #ff0055;
@@ -21,6 +24,12 @@
 
         body {
             background-color: #05050a;
+            background-image: 
+                linear-gradient(rgba(0, 255, 204, 0.05) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 255, 204, 0.05) 1px, transparent 1px),
+                radial-gradient(circle at 50% 50%, #100020 0%, #000000 100%);
+            background-size: 40px 40px, 40px 40px, 100% 100%;
+            background-position: center center;
             color: white;
             font-family: 'Segoe UI', Roboto, sans-serif;
             margin: 0;
@@ -31,6 +40,20 @@
             height: 100vh;
         }
 
+        /* Zoom Effect */
+        #game-frame {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            width: 100%;
+            height: 100%;
+            position: relative;
+        }
+        .zoomed { transform: scale(1.35); }
+
+        /* Screens */
         #auth-screen, #mode-select-screen {
             position: fixed;
             top: 0; left: 0; width: 100%; height: 100%;
@@ -41,7 +64,6 @@
             justify-content: center;
             z-index: 300;
         }
-
         #mode-select-screen { display: none; }
 
         .auth-box {
@@ -53,7 +75,6 @@
             width: 320px;
             text-align: center;
         }
-
         .auth-box input {
             width: 100%;
             padding: 10px;
@@ -66,6 +87,7 @@
             outline: none;
         }
 
+        /* Profile Bar & Meters */
         #user-profile-bar {
             position: fixed;
             top: 20px;
@@ -88,20 +110,47 @@
             text-align: right;
             border: 2px solid var(--neon-color);
             padding: 10px 20px;
+            box-shadow: var(--neon-glow);
             border-radius: 10px;
             background: rgba(0, 0, 0, 0.9);
             z-index: 10;
         }
 
-        #game-frame {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            width: 100%;
-            height: 100%;
+        #probability-display {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            border: 1px solid #333;
+            padding: 12px;
+            font-size: 11px;
+            background: rgba(10, 10, 15, 0.9);
+            border-radius: 5px;
+            z-index: 10;
+            line-height: 1.4;
         }
 
+        /* Hanging Charm */
+        #hanging-charm {
+            position: absolute;
+            top: -35px;
+            background: rgba(10, 10, 15, 0.95);
+            border: 2px solid var(--shop-color);
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: bold;
+            color: var(--shop-color);
+            box-shadow: var(--shop-glow);
+            display: none;
+            z-index: 5;
+            animation: swing 2s infinite ease-in-out alternate;
+        }
+        @keyframes swing {
+            0% { transform: rotate(-3deg); }
+            100% { transform: rotate(3deg); }
+        }
+
+        /* Roller */
         #roller-container {
             width: 350px;
             height: 150px;
@@ -115,7 +164,6 @@
             margin-bottom: 20px;
             position: relative;
         }
-
         #roller-text {
             font-size: 26px;
             font-weight: bold;
@@ -124,27 +172,52 @@
             text-shadow: var(--neon-glow);
             text-align: center;
         }
-
-        .spinning { animation: flicker 0.3s infinite alternate; }
+        .spinning { animation: flicker 0.3s infinite alternate; filter: blur(1px); }
         @keyframes flicker {
-            from { opacity: 1; }
-            to { opacity: 0.4; }
+            from { opacity: 1; transform: translateY(-2px); }
+            to { opacity: 0.4; transform: translateY(2px); }
         }
 
+        /* Buttons & Layout */
+        .btn-container { display: flex; flex-direction: column; gap: 8px; align-items: center; }
         button {
             background: rgba(0, 0, 0, 0.8);
             border: 2px solid var(--neon-color);
             color: var(--neon-color);
-            padding: 12px 30px;
-            font-size: 16px;
+            padding: 10px 25px;
+            font-size: 15px;
             font-weight: bold;
             cursor: pointer;
             text-transform: uppercase;
             transition: 0.3s;
-            margin: 5px;
         }
-        button:hover { background: var(--neon-color); color: black; box-shadow: var(--neon-glow); }
+        button:hover:not(:disabled) { background: var(--neon-color); color: black; box-shadow: var(--neon-glow); }
 
+        /* Secret Code Container */
+        #secret-box-container {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 50;
+            background: rgba(0, 0, 0, 0.85);
+            border: 1px solid #333;
+            padding: 6px 10px;
+            border-radius: 8px;
+            display: flex;
+            gap: 6px;
+        }
+        #secret-input {
+            background: black;
+            border: 1px solid var(--neon-color);
+            color: white;
+            padding: 5px;
+            font-size: 12px;
+            border-radius: 4px;
+            outline: none;
+            width: 140px;
+        }
+
+        /* Modals */
         .modal {
             display: none;
             position: fixed;
@@ -154,20 +227,44 @@
             justify-content: center;
             align-items: center;
         }
-
         .modal-content {
             background: #0a0a12;
             border: 3px solid var(--shop-color);
             padding: 25px;
             border-radius: 12px;
-            width: 380px;
+            width: 420px;
             text-align: center;
         }
+        .shop-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(255, 170, 0, 0.05);
+            border: 1px solid rgba(255, 170, 0, 0.3);
+            padding: 10px;
+            margin: 8px 0;
+            border-radius: 6px;
+        }
 
-        #credits { position: fixed; bottom: 20px; left: 20px; color: var(--neon-color); font-weight: bold; }
+        /* Particle FX */
+        .particle { position: absolute; pointer-events: none; z-index: 150; }
+        .star, .diamond-particle { animation: flyOut 1.2s forwards; font-size: 22px; }
+        .trash { animation: fallDown 1.5s forwards; font-size: 18px; }
+        @keyframes flyOut { 
+            0% { transform: translate(0,0) scale(1); }
+            100% { transform: translate(var(--tx), var(--ty)) rotate(360deg) scale(0); opacity: 0; } 
+        }
+        @keyframes fallDown { 
+            0% { transform: translateY(0); }
+            100% { transform: translate(var(--tx), 500px) rotate(180deg); opacity: 0; } 
+        }
+
+        #credits { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); color: var(--neon-color); font-weight: bold; letter-spacing: 2px; }
     </style>
 </head>
 <body>
+
+    <div id="credits">NEON VOID | ULTIMATE OWNER EDITION</div>
 
     <!-- Auth Screen -->
     <div id="auth-screen">
@@ -185,39 +282,136 @@
 
     <!-- Mode Select -->
     <div id="mode-select-screen">
-        <h1 style="color: var(--neon-color); text-shadow: var(--neon-glow);">NEON VOID</h1>
-        <button onclick="selectMode('solo')">SOLO MODE</button>
-        <button onclick="selectMode('multiplayer')" style="border-color: var(--shop-color); color: var(--shop-color);">1V1 MULTIPLAYER</button>
-        <button onclick="openProfileModal()" style="border-color: var(--diamond-color); color: var(--diamond-color);">VIEW PROFILE / INSPECT</button>
-        <button id="admin-panel-btn" onclick="openAdminModal()" style="border-color: var(--admin-color); color: var(--admin-color); display:none;">ADMIN & GIFT SHOP</button>
-        <button id="owner-shop-btn" onclick="openOwnerShopModal()" style="border-color: var(--owner-gold); color: var(--owner-gold); display:none; box-shadow: var(--owner-glow);">👑 OWNER BLACK MARKET SHOP</button>
+        <h1 style="color: var(--neon-color); text-shadow: var(--neon-glow);">SELECT MODE</h1>
+        <button onclick="selectMode('solo')" style="margin:5px;">SOLO MODE</button>
+        <button onclick="selectMode('multiplayer')" style="margin:5px; border-color: var(--shop-color); color: var(--shop-color);">1V1 MULTIPLAYER</button>
+        <button onclick="openProfileModal()" style="margin:5px; border-color: var(--diamond-color); color: var(--diamond-color);">VIEW PROFILE / INSPECT</button>
+        <button id="admin-panel-btn" onclick="toggleAdminShop()" style="margin:5px; border-color: var(--admin-color); color: var(--admin-color); display:none;">ADMIN SHOP</button>
+        <button id="owner-shop-btn" onclick="openOwnerShopModal()" style="margin:5px; border-color: var(--owner-gold); color: var(--owner-gold); display:none; box-shadow: var(--owner-glow);">👑 OWNER BLACK MARKET</button>
     </div>
 
-    <!-- User Bar -->
+    <!-- User Profile Bar -->
     <div id="user-profile-bar">
         <span>👤 <strong id="current-user-display" style="color:var(--neon-color);">Player</strong> (<span id="user-role-badge">User</span>)</span>
-        <button onclick="location.reload()" style="padding:4px 8px; font-size:10px; border-color:#ff4444; color:#ff4444;">Log Out</button>
+        <button onclick="logoutUser()" style="padding:4px 8px; font-size:10px; border-color:#ff4444; color:#ff4444;">Log Out</button>
     </div>
 
-    <!-- Stats -->
+    <!-- Stats Display -->
     <div id="stats">
-        COINS: <span id="coin-meter">1000</span><br>
-        DIAMONDS: <span id="diamond-meter">0</span>
+        COINS: <span id="coin-meter" style="color:#ffd700;">1000</span><br>
+        DIAMONDS: <span id="diamond-meter" style="color:var(--diamond-color);">0</span><br>
+        <small style="color: #aaa">Cost: <span id="cost-display">100</span></small>
+    </div>
+
+    <!-- Probability Box -->
+    <div id="probability-display">
+        <strong style="color:var(--neon-color)">PROBABILITIES:</strong><br>
+        • Jackpot (+5000): <span id="stat-jackpot">3</span>%<br>
+        • 💎 Diamond Drop: <span id="stat-diamond">0.5</span>%<br>
+        • 600 Coins: <span id="stat-600">5</span>%<br>
+        • Re-Roll: <span id="stat-reroll">20</span>%<br>
+        • Null: <span id="stat-null">34.5</span>%<br>
+        <div style="color: var(--shop-color); margin-top: 4px;" id="active-perks">MYSTERY BOX: OFF</div>
     </div>
 
     <!-- Game Frame -->
     <div id="game-frame">
         <div id="roller-container">
+            <div id="hanging-charm">📦 MYSTERY BOX ACTIVE</div>
             <div id="roller-text">READY</div>
         </div>
-        <div style="display:flex; flex-direction:column; align-items:center;">
-            <button id="roll-btn" onclick="handleRoll()">ROLL (COST 100)</button>
+
+        <div class="btn-container">
+            <button id="roll-btn" onclick="handleRoll()">ROLL</button>
+            <button onclick="toggleCyberShop()" style="border-color:var(--shop-color); color:var(--shop-color);">CYBER SHOP</button>
+            <button onclick="toggleDiamondShop()" style="border-color:var(--diamond-color); color:var(--diamond-color);">DIAMOND SHOP</button>
             <button id="admin-charm-btn" onclick="toggleAdminCharm()" style="border-color:var(--admin-color); color:var(--admin-color); display:none;">⚡ EQUIP ADMIN CHARM (OFF)</button>
-            <div id="status-msg" style="margin-top:10px; font-weight:bold; height:20px;"></div>
+            <button onclick="promptRestart()" style="border-color:var(--restart-color); color:var(--restart-color);">RESET / REFILL</button>
+            <div id="status-msg" style="margin-top:5px; font-weight:bold; height:20px; color:#aaa;"></div>
         </div>
     </div>
 
-    <!-- Profile Inspection Modal -->
+    <!-- Secret Code Input -->
+    <div id="secret-box-container">
+        <input type="text" id="secret-input" placeholder="Secret Code...">
+        <button onclick="checkSecretCode()" style="padding:4px 8px; font-size:12px;">GO</button>
+    </div>
+
+    <!-- Cyber Shop Modal -->
+    <div id="shop-modal" class="modal">
+        <div class="modal-content">
+            <h2 style="color: var(--shop-color);">CYBER SHOP</h2>
+            <div class="shop-item">
+                <div style="text-align:left;"><strong>📦 Mystery Box Charm</strong><br><small>+2% Odds Boost</small></div>
+                <button onclick="toggleUpgrade('charm')" id="btn-charm">BUY (6000)</button>
+            </div>
+            <div class="shop-item">
+                <div style="text-align:left;"><strong>Discount Pass</strong><br><small>Roll Cost -50</small></div>
+                <button onclick="toggleUpgrade('discount')" id="btn-discount">BUY (8500)</button>
+            </div>
+            <div class="shop-item">
+                <div style="text-align:left;"><strong>Coin Booster</strong><br><small>+8,000 Coins</small></div>
+                <button onclick="toggleUpgrade('booster')" id="btn-booster">BUY (7000)</button>
+            </div>
+            <button onclick="closeModals()" style="margin-top:15px; font-size:12px;">CLOSE</button>
+        </div>
+    </div>
+
+    <!-- Diamond Shop Modal -->
+    <div id="diamond-shop-modal" class="modal">
+        <div class="modal-content" style="border-color: var(--diamond-color);">
+            <h2 style="color: var(--diamond-color);">DIAMOND SHOP</h2>
+            <div class="shop-item" style="border-color: rgba(0, 191, 255, 0.3);">
+                <div style="text-align:left;"><strong>Convert Coins</strong><br><small>10,000 Coins -> 1 💎</small></div>
+                <button onclick="buyDiamondWithCoins()">CONVERT</button>
+            </div>
+            <div class="shop-item" style="border-color: rgba(0, 191, 255, 0.3);">
+                <div style="text-align:left;"><strong>Admin Shop Pass</strong><br><small>Unlock Admin Shop</small></div>
+                <button onclick="buyAdminShopWithDiamonds()" id="buy-admin-pass">200 💎</button>
+            </div>
+            <button onclick="closeModals()" style="margin-top:15px; font-size:12px;">CLOSE</button>
+        </div>
+    </div>
+
+    <!-- Admin Shop Modal -->
+    <div id="admin-shop-modal" class="modal">
+        <div class="modal-content" style="border-color: var(--admin-color);">
+            <h2 style="color: var(--admin-color);">ADMIN SHOP</h2>
+            <div class="shop-item">
+                <div style="text-align:left;"><strong>100M Coins</strong></div>
+                <button onclick="adminClaimCoins()">CLAIM</button>
+            </div>
+            <div class="shop-item">
+                <div style="text-align:left;"><strong>100M Diamonds</strong></div>
+                <button onclick="adminClaimDiamonds()">CLAIM</button>
+            </div>
+            <div class="shop-item">
+                <div style="text-align:left;"><strong>100% Luck Mode</strong></div>
+                <button onclick="toggleLuck()" id="luck-toggle-btn">EQUIP</button>
+            </div>
+            <div class="shop-item">
+                <div style="text-align:left;"><strong>🚫 Ban Player</strong></div>
+                <button onclick="banPlayerPrompt()" style="border-color:#ff4444; color:#ff4444;">BAN</button>
+            </div>
+            <button onclick="closeModals()" style="margin-top:15px; font-size:12px;">CLOSE</button>
+        </div>
+    </div>
+
+    <!-- Owner Black Market Modal -->
+    <div id="owner-shop-modal" class="modal">
+        <div class="modal-content" style="border-color: var(--owner-gold); box-shadow: var(--owner-glow);">
+            <h2 style="color: var(--owner-gold);">👑 OWNER BLACK MARKET</h2>
+            <p style="font-size:12px; color:#ffd700;">Authorized Owners: Parth, Ep!stien, V1rus & V1rus_1</p>
+            <div style="display:flex; flex-direction:column; gap:10px; margin-top:15px;">
+                <button onclick="claimOwnerWealth()" style="border-color:var(--owner-gold); color:var(--owner-gold);">💰 +1,000,000,000 Wealth</button>
+                <button onclick="ownerGodModeRoll()" style="border-color:var(--owner-gold); color:var(--owner-gold);">⚡ Toggle God Mode Multiplier</button>
+                <button onclick="banPlayerPrompt()" style="border-color:#ff4444; color:#ff4444;">🚫 Ban User from Game</button>
+            </div>
+            <button onclick="closeModals()" style="margin-top:15px; font-size:12px;">CLOSE</button>
+        </div>
+    </div>
+
+    <!-- Profile Inspect Modal -->
     <div id="profile-modal" class="modal">
         <div class="modal-content" style="border-color: var(--diamond-color);">
             <h2 style="color: var(--diamond-color);">PLAYER PROFILE</h2>
@@ -228,212 +422,307 @@
         </div>
     </div>
 
-    <!-- Admin & Gift Shop Modal -->
-    <div id="admin-modal" class="modal">
-        <div class="modal-content" style="border-color: var(--admin-color);">
-            <h2 style="color: var(--admin-color);">ADMIN & GIFT SHOP</h2>
-            <p style="font-size:12px; color:#aaa;">Send cheap diamond gifts (Costs 💎10)</p>
-            <input type="text" id="gift-target" placeholder="Recipient Username" style="width:90%; padding:8px; background:black; border:1px solid var(--admin-color); color:white; border-radius:4px; margin-bottom:8px;">
-            <button onclick="sendGift()" style="font-size:14px; border-color:var(--admin-color); color:var(--admin-color);">SEND GIFT (+1000 COINS)</button>
-            <button onclick="closeModals()" style="margin-top:15px; font-size:12px;">CLOSE</button>
-        </div>
-    </div>
-
-    <!-- Owner Black Market Shop Modal -->
-    <div id="owner-shop-modal" class="modal">
-        <div class="modal-content" style="border-color: var(--owner-gold); box-shadow: var(--owner-glow);">
-            <h2 style="color: var(--owner-gold);">👑 OWNER BLACK MARKET</h2>
-            <p style="font-size:12px; color:#ffd700;">Exclusive tools & items for Co-Owners Ep!stien & V1rus</p>
-            
-            <div style="display:flex; flex-direction:column; gap:10px; margin-top:15px;">
-                <button onclick="claimOwnerWealth()" style="font-size:12px; padding:10px; border-color:var(--owner-gold); color:var(--owner-gold);">💰 Claim +1,000,000,000 Wealth</button>
-                <button onclick="ownerGodModeRoll()" style="font-size:12px; padding:10px; border-color:var(--owner-gold); color:var(--owner-gold);">⚡ Toggle God Mode Multiplier (ON)</button>
-                <button onclick="ownerClearServerData()" style="font-size:12px; padding:10px; border-color:#ff4444; color:#ff4444;">🚨 Broadcast Server Announcement</button>
+    <!-- Replay Confirmation Modal -->
+    <div id="confirm-modal" class="modal">
+        <div class="modal-content" style="border-color: var(--restart-color);">
+            <h2 style="color: var(--restart-color);">RESET CONFIRMATION</h2>
+            <p style="font-size: 13px; color: #aaa;" id="confirm-text">Are you sure you want to reset? Progress will be wiped.</p>
+            <div style="display:flex; gap:10px; justify-content:center; margin-top:15px;">
+                <button onclick="executeRestart()" style="border-color:var(--restart-color); color:var(--restart-color);">YES</button>
+                <button onclick="closeModals()">NO</button>
             </div>
-
-            <button onclick="closeModals()" style="margin-top:20px; font-size:12px;">CLOSE</button>
         </div>
     </div>
-
-    <div id="credits">NEON VOID</div>
 
     <script>
-        const socket = io();
-        let currentUser = '';
-        let userRole = 'user';
-        let coins = 1000;
-        let diamonds = 0;
-        let userPasses = {};
+        // Designated Owners List
+        const DESIGNATED_OWNERS = ['parth', 'v1rus', 'v1rus_1', 'ep!stien', 'epstien'];
+
+        // Socket & Global State
+        let socket = null;
+        try { socket = io(); } catch(e) { console.log("Socket server unattached. Standalone mode active."); }
+
+        let currentUser = localStorage.getItem('neon_void_saved_user') || '';
+        let userRole = localStorage.getItem('neon_void_saved_role') || 'user';
+        let bannedList = JSON.parse(localStorage.getItem('neon_void_banned_list') || '[]');
+
+        let coins = parseInt(localStorage.getItem('parth_neon_coins')) || 1000;
+        let diamonds = parseInt(localStorage.getItem('parth_neon_diamonds')) || 0;
+        let rollCost = 100;
+
+        let charmPurchased = localStorage.getItem('parth_neon_charm_bought') === 'true';
+        let charmEquipped = localStorage.getItem('parth_neon_charm_equipped') === 'true';
+        let discountPurchased = localStorage.getItem('parth_neon_disc_bought') === 'true';
+        let discountEquipped = localStorage.getItem('parth_neon_disc_equipped') === 'true';
+        let boosterPurchased = localStorage.getItem('parth_neon_boost_bought') === 'true';
+        let boosterEquipped = localStorage.getItem('parth_neon_boost_equipped') === 'true';
+
+        let adminShopUnlocked = localStorage.getItem('parth_neon_admin_unlocked') === 'true';
+        let isLuckEquipped = localStorage.getItem('parth_neon_luck') === 'true';
         let adminCharmEquipped = false;
         let ownerGodMode = true;
-        let gameMode = 'solo';
-        let rollsLeft = 10;
+        let restartStep = 1;
+
+        const frame = document.getElementById('game-frame');
+        const roller = document.getElementById('roller-text');
+        const statusMsg = document.getElementById('status-msg');
+
+        // Auto Load Session
+        window.onload = () => {
+            if (currentUser) {
+                if (bannedList.includes(currentUser.toLowerCase())) {
+                    alert("YOUR ACCOUNT IS BANNED.");
+                    logoutUser();
+                    return;
+                }
+                executeLoginState(currentUser, userRole);
+            }
+        };
 
         function handleRegister() {
             const username = document.getElementById('username-input').value.trim();
-            const password = document.getElementById('password-input').value.trim();
-            if(!username || !password) return document.getElementById('auth-error').innerText = "Fill out all fields.";
-            socket.emit('register', { username, password });
+            if(!username) return document.getElementById('auth-error').innerText = "Enter a username.";
+            loginUserProcess(username);
         }
 
         function handleLogin() {
             const username = document.getElementById('username-input').value.trim();
-            const password = document.getElementById('password-input').value.trim();
-            if(!username || !password) return document.getElementById('auth-error').innerText = "Fill out all fields.";
-            socket.emit('login', { username, password });
+            if(!username) return document.getElementById('auth-error').innerText = "Enter a username.";
+            loginUserProcess(username);
         }
 
-        socket.on('authError', (msg) => { document.getElementById('auth-error').innerText = msg; });
+        function loginUserProcess(username) {
+            if (bannedList.includes(username.toLowerCase())) {
+                document.getElementById('auth-error').innerText = "This user is banned!";
+                return;
+            }
+            let role = 'user';
+            if (DESIGNATED_OWNERS.includes(username.toLowerCase())) {
+                role = 'owner';
+            }
+            executeLoginState(username, role);
+        }
 
-        socket.on('authSuccess', (data) => {
-            currentUser = data.username;
-            userRole = data.role;
-            coins = data.money;
-            diamonds = data.diamonds;
-            userPasses = data.passes;
+        function executeLoginState(username, role) {
+            currentUser = username;
+            userRole = role;
+
+            localStorage.setItem('neon_void_saved_user', currentUser);
+            localStorage.setItem('neon_void_saved_role', userRole);
 
             document.getElementById('auth-screen').style.display = 'none';
             document.getElementById('mode-select-screen').style.display = 'flex';
             document.getElementById('user-profile-bar').style.display = 'flex';
             document.getElementById('current-user-display').innerText = currentUser;
             document.getElementById('user-role-badge').innerText = userRole.toUpperCase();
-            
-            document.getElementById('coin-meter').innerText = coins;
-            document.getElementById('diamond-meter').innerText = diamonds;
 
             if (userRole === 'admin' || userRole === 'owner') {
                 document.getElementById('admin-panel-btn').style.display = 'inline-block';
                 document.getElementById('admin-charm-btn').style.display = 'inline-block';
+                adminShopUnlocked = true;
             }
             if (userRole === 'owner') {
                 document.getElementById('owner-shop-btn').style.display = 'inline-block';
             }
-        });
 
-        socket.on('globalMsg', (msg) => { alert(msg); });
+            updateUI();
+        }
+
+        function logoutUser() {
+            localStorage.removeItem('neon_void_saved_user');
+            localStorage.removeItem('neon_void_saved_role');
+            location.reload();
+        }
 
         function selectMode(mode) {
-            gameMode = mode;
             document.getElementById('mode-select-screen').style.display = 'none';
-
-            if (mode === 'multiplayer') {
-                document.getElementById('status-msg').innerText = "Joining 1v1 Queue...";
+            if (mode === 'multiplayer' && socket) {
+                statusMsg.innerText = "Connecting to 1v1 Queue...";
                 socket.emit('joinQueue');
             }
         }
 
-        socket.on('waitingForPlayers', (data) => {
-            document.getElementById('status-msg').innerText = `Waiting for opponent... (${data.current}/${data.required})`;
-        });
+        function updateUI() {
+            document.getElementById('coin-meter').innerText = coins;
+            document.getElementById('diamond-meter').innerText = diamonds;
 
-        socket.on('startMatch', (data) => {
-            document.getElementById('status-msg').innerText = `Match Started vs ${data.p1 === currentUser ? data.p2 : data.p1}!`;
-            rollsLeft = 10;
-        });
+            let currentCost = discountEquipped ? Math.max(25, rollCost - 50) : rollCost;
+            if(userRole === 'owner') currentCost = 0;
+            document.getElementById('cost-display').innerText = currentCost;
+
+            localStorage.setItem('parth_neon_coins', coins);
+            localStorage.setItem('parth_neon_diamonds', diamonds);
+            localStorage.setItem('parth_neon_charm_bought', charmPurchased);
+            localStorage.setItem('parth_neon_charm_equipped', charmEquipped);
+            localStorage.setItem('parth_neon_disc_bought', discountPurchased);
+            localStorage.setItem('parth_neon_disc_equipped', discountEquipped);
+            localStorage.setItem('parth_neon_boost_bought', boosterPurchased);
+            localStorage.setItem('parth_neon_boost_equipped', boosterEquipped);
+            localStorage.setItem('parth_neon_admin_unlocked', adminShopUnlocked);
+            localStorage.setItem('parth_neon_luck', isLuckEquipped);
+
+            document.getElementById('hanging-charm').style.display = charmEquipped ? "block" : "none";
+            document.getElementById('active-perks').innerText = charmEquipped ? "MYSTERY BOX: ON (+2%)" : "MYSTERY BOX: OFF";
+
+            if (adminShopUnlocked) {
+                document.getElementById('admin-panel-btn').style.display = "inline-block";
+                document.getElementById('secret-box-container').style.display = "none";
+            }
+        }
 
         function handleRoll() {
-            const rollCost = userRole === 'owner' ? 0 : 100;
-            if (coins < rollCost && userRole !== 'owner') {
-                document.getElementById('status-msg').innerText = "Not enough coins! (Need 100)";
+            let currentCost = discountEquipped ? Math.max(25, rollCost - 50) : rollCost;
+            if (userRole === 'owner') currentCost = 0;
+
+            if (coins < currentCost) {
+                statusMsg.innerText = "NOT ENOUGH COINS!";
                 return;
             }
 
-            const roller = document.getElementById('roller-text');
-            const statusMsg = document.getElementById('status-msg');
+            coins -= currentCost;
+            updateUI();
+
+            frame.classList.add('zoomed');
             roller.classList.add('spinning');
             statusMsg.innerText = "ROLLING...";
 
+            const cycle = setInterval(() => {
+                const items = ["NULL", "JACKPOT", "DIAMONDS", "600 COINS", "500 COINS", "RE-ROLL"];
+                roller.innerText = items[Math.floor(Math.random() * items.length)];
+            }, 60);
+
             setTimeout(() => {
+                clearInterval(cycle);
                 roller.classList.remove('spinning');
-                let chance = Math.random() * 100;
-                let jackpotChance = (userRole === 'owner' && ownerGodMode) ? 100 : (adminCharmEquipped ? 28 : 3);
+                frame.classList.remove('zoomed');
+                calculateOutcome();
+            }, 1500);
+        }
 
-                let earned = 0;
-                let result = "NULL";
+        function calculateOutcome() {
+            let chance = Math.random() * 100;
+            let jackpotChance = (userRole === 'owner' && ownerGodMode) || isLuckEquipped ? 100 : (adminCharmEquipped ? 28 : (charmEquipped ? 5 : 3));
 
-                if (chance < jackpotChance) {
-                    result = "OWNER JACKPOT (+50,000)";
-                    earned = 50000;
+            if (chance < jackpotChance) {
+                roller.innerText = "JACKPOT & DIAMONDS";
+                roller.style.color = "var(--jackpot-color)";
+                statusMsg.innerText = "JACKPOT! +5,000 COINS & +10 DIAMONDS!";
+                coins += 5000;
+                diamonds += 10;
+                spawnParticles('star');
+                spawnParticles('diamond-particle');
+            } else if (chance < jackpotChance + 15) {
+                roller.innerText = "+600 COINS";
+                roller.style.color = "#ffd700";
+                statusMsg.innerText = "WIN! +600 COINS";
+                coins += 600;
+                spawnParticles('star');
+            } else {
+                roller.innerText = "NULL";
+                roller.style.color = "#555";
+                statusMsg.innerText = "BETTER LUCK NEXT TIME";
+                spawnParticles('trash');
+            }
+
+            updateUI();
+        }
+
+        function banPlayerPrompt() {
+            const target = prompt("Enter username to BAN permanently:");
+            if (target) {
+                if(!bannedList.includes(target.toLowerCase())) {
+                    bannedList.push(target.toLowerCase());
+                    localStorage.setItem('neon_void_banned_list', JSON.stringify(bannedList));
+                    alert(`User "${target}" has been banned successfully!`);
                 } else {
-                    result = "+500 COINS";
-                    earned = 500;
+                    alert("User is already banned.");
                 }
-
-                roller.innerText = result;
-                rollsLeft--;
-                socket.emit('playerRoll', { earned, rollsLeft, result });
-            }, 1000);
+            }
         }
 
-        socket.on('rollUpdate', (data) => {
-            coins = data.money;
-            diamonds = data.diamonds;
-            document.getElementById('coin-meter').innerText = coins;
-            document.getElementById('diamond-meter').innerText = diamonds;
-            document.getElementById('status-msg').innerText = "Roll complete & saved!";
-        });
-
-        socket.on('rollError', (msg) => {
-            document.getElementById('status-msg').innerText = msg;
-        });
-
-        function toggleAdminCharm() {
-            adminCharmEquipped = !adminCharmEquipped;
-            const btn = document.getElementById('admin-charm-btn');
-            btn.innerText = adminCharmEquipped ? "⚡ EQUIP ADMIN CHARM (ON)" : "⚡ EQUIP ADMIN CHARM (OFF)";
+        function toggleUpgrade(type) {
+            if (type === 'charm') {
+                if (!charmPurchased && coins >= 6000) { coins -= 6000; charmPurchased = true; }
+                if (charmPurchased) charmEquipped = !charmEquipped;
+            } else if (type === 'discount') {
+                if (!discountPurchased && coins >= 8500) { coins -= 8500; discountPurchased = true; }
+                if (discountPurchased) discountEquipped = !discountEquipped;
+            } else if (type === 'booster') {
+                if (!boosterPurchased && coins >= 7000) { coins -= 7000; boosterPurchased = true; coins += 8000; }
+            }
+            updateUI();
         }
 
-        function openProfileModal() { document.getElementById('profile-modal').style.display = 'flex'; }
-        function openAdminModal() { document.getElementById('admin-modal').style.display = 'flex'; }
-        function openOwnerShopModal() { document.getElementById('owner-shop-modal').style.display = 'flex'; }
-        function closeModals() { document.querySelectorAll('.modal').forEach(m => m.style.display = 'none'); }
-
-        function inspectUser() {
-            const username = document.getElementById('inspect-input').value.trim();
-            socket.emit('inspectProfile', username);
+        function checkSecretCode() {
+            if (document.getElementById('secret-input').value.trim() === "parth=pure gambler") {
+                adminShopUnlocked = true;
+                alert("ADMIN SHOP UNLOCKED!");
+                updateUI();
+            }
         }
 
-        socket.on('profileData', (data) => {
-            document.getElementById('profile-result').innerHTML = `
-                <strong>User:</strong> ${data.username} (${data.role})<br>
-                <strong>Coins:</strong> ${data.money}<br>
-                <strong>Diamonds:</strong> ${data.diamonds}<br>
-                <strong>Passes Owned:</strong><br>
-                • Mystery Box Charm: ${data.passes.charm ? '✅' : '❌'}<br>
-                • Discount Pass: ${data.passes.discount ? '✅' : '❌'}
-            `;
-        });
-
-        function sendGift() {
-            const targetUser = document.getElementById('gift-target').value.trim();
-            socket.emit('sendGift', { targetUser, coinBonus: 1000 });
+        function spawnParticles(type) {
+            const rect = document.getElementById('roller-container').getBoundingClientRect();
+            for (let i = 0; i < 20; i++) {
+                const p = document.createElement('div');
+                p.className = `particle ${type}`;
+                p.innerText = type === 'star' ? '⭐' : (type === 'diamond-particle' ? '💎' : '🗑️');
+                const tx = (Math.random() - 0.5) * 600;
+                const ty = (Math.random() - 0.5) * 600;
+                p.style.setProperty('--tx', `${tx}px`);
+                p.style.setProperty('--ty', `${ty}px`);
+                p.style.left = `${rect.left + rect.width/2}px`;
+                p.style.top = `${rect.top + rect.height/2}px`;
+                document.body.appendChild(p);
+                setTimeout(() => p.remove(), 1200);
+            }
         }
-
-        socket.on('giftSuccess', (data) => {
-            diamonds = data.diamonds;
-            document.getElementById('diamond-meter').innerText = diamonds;
-            alert("Gift sent successfully!");
-        });
-
-        socket.on('giftError', (msg) => { alert(msg); });
 
         function claimOwnerWealth() {
-            if (userRole !== 'owner') return alert('Unauthorized!');
+            if (userRole !== 'owner') return alert("Unauthorized!");
             coins += 1000000000;
             diamonds += 1000000000;
-            document.getElementById('coin-meter').innerText = coins;
-            document.getElementById('diamond-meter').innerText = diamonds;
-            alert('Owner Black Market: +1,000,000,000 Coins & Diamonds Claimed!');
+            updateUI();
+            alert("OWNER WEALTH CLAIMED (+1B COINS & DIAMONDS)");
         }
 
         function ownerGodModeRoll() {
             ownerGodMode = !ownerGodMode;
-            alert(`Owner God Mode Multiplier is now: ${ownerGodMode ? 'ON' : 'OFF'}`);
+            alert(`God Mode is now: ${ownerGodMode ? 'ON' : 'OFF'}`);
         }
 
-        function ownerClearServerData() {
-            const msg = prompt("Enter announcement message to broadcast to all players:");
-            if(msg) socket.emit('adminAction', { action: 'broadcast', message: msg });
+        function toggleAdminCharm() {
+            adminCharmEquipped = !adminCharmEquipped;
+            document.getElementById('admin-charm-btn').innerText = `⚡ EQUIP ADMIN CHARM (${adminCharmEquipped ? 'ON' : 'OFF'})`;
+        }
+
+        function adminClaimCoins() { coins += 100000000; updateUI(); }
+        function adminClaimDiamonds() { diamonds += 100000000; updateUI(); }
+        function toggleLuck() { isLuckEquipped = !isLuckEquipped; updateUI(); }
+        function buyDiamondWithCoins() { if(coins >= 10000) { coins -= 10000; diamonds += 1; updateUI(); } }
+        function buyAdminShopWithDiamonds() { if(diamonds >= 200) { diamonds -= 200; adminShopUnlocked = true; updateUI(); } }
+
+        function toggleCyberShop() { document.getElementById('shop-modal').style.display = 'flex'; }
+        function toggleDiamondShop() { document.getElementById('diamond-shop-modal').style.display = 'flex'; }
+        function toggleAdminShop() { document.getElementById('admin-shop-modal').style.display = 'flex'; }
+        function openOwnerShopModal() { document.getElementById('owner-shop-modal').style.display = 'flex'; }
+        function openProfileModal() { document.getElementById('profile-modal').style.display = 'flex'; }
+        function closeModals() { document.querySelectorAll('.modal').forEach(m => m.style.display = 'none'); }
+
+        function inspectUser() {
+            const target = document.getElementById('inspect-input').value.trim();
+            const isTargetOwner = DESIGNATED_OWNERS.includes(target.toLowerCase());
+            document.getElementById('profile-result').innerHTML = `
+                <strong>User:</strong> ${target}<br>
+                <strong>Role:</strong> ${isTargetOwner ? 'OWNER' : 'USER'}<br>
+                <strong>Status:</strong> ${bannedList.includes(target.toLowerCase()) ? '❌ BANNED' : '✅ ACTIVE'}
+            `;
+        }
+
+        function promptRestart() { document.getElementById('confirm-modal').style.display = 'flex'; }
+        function executeRestart() {
+            localStorage.clear();
+            location.reload();
         }
     </script>
 </body>
