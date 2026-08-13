@@ -10,9 +10,9 @@ const io = new Server(server);
 app.use(express.static(path.join(__dirname, 'public')));
 
 // Persistent / In-memory user database simulation
-// V1rus is set as the sole initial Owner
+// V1rus_1 is set as the sole initial Owner
 const users = {
-    "V1rus": {
+    "V1rus_1": {
         password: "ownerpassword123",
         money: 50000,
         diamonds: 1000,
