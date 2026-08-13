@@ -1,5 +1,5 @@
 const express = require('express');
-const http = require('http');
+const http = http = require('http');
 const { Server } = require('socket.io');
 
 const app = express();
@@ -8,67 +8,116 @@ const io = new Server(server);
 
 app.use(express.static('public'));
 
-let waitingPlayers = []; // Players sitting in the lobby queue
-const matches = {};   // Active 5-player matches
+// Database simulation for user accounts: { username: { password, money, rollsLeft } }
+const users = {};
+const activeSessions = {}; // socket.id -> username
+
+let waitingPlayers = []; 
+const matches = {};   
 const MAX_PLAYERS = 5;
 
 io.on('connection', (socket) => {
-    console.log(`Player connected to lobby: ${socket.id}`);
-    
-    socket.status = 'lobby';
-    waitingPlayers.push(socket.id);
+    console.log(`Connected: ${socket.id}`);
 
-    // Check if we have enough players to start a 5-player match
-    if (waitingPlayers.length >= MAX_PLAYERS) {
-        const matchPlayers = waitingPlayers.splice(0, MAX_PLAYERS);
-        const matchId = 'match_' + Date.now();
+    // Handle account registration
+    socket.on('register', (data) => {
+        const { username, password } = data;
+        if (!username || !password) {
+            return socket.emit('authError', 'Username and password required.');
+        }
+        if (users[username]) {
+            return socket.emit('authError', 'Username is already taken!');
+        }
 
-        matches[matchId] = {
-            players: {}
-        };
+        // Create new account
+        users[username] = { password, money: 0, rollsLeft: 10 };
+        activeSessions[socket.id] = username;
+        
+        socket.emit('authSuccess', { username, money: 0, rollsLeft: 10 });
+        console.log(`User registered and logged in: ${username}`);
+    });
 
-        matchPlayers.forEach(id => {
-            const playerSocket = io.sockets.sockets.get(id);
-            if (playerSocket) {
-                playerSocket.join(matchId);
-                playerSocket.status = 'in-match';
-                playerSocket.currentMatch = matchId;
-                
-                // Initialize player stats for this match
-                matches[matchId].players[id] = { money: 0, rollsLeft: 10 };
-            }
+    // Handle login
+    socket.on('login', (data) => {
+        const { username, password } = data;
+        if (!users[username] || users[username].password !== password) {
+            return socket.emit('authError', 'Invalid username or password.');
+        }
+
+        activeSessions[socket.id] = username;
+        socket.emit('authSuccess', { 
+            username, 
+            money: users[username].money, 
+            rollsLeft: users[username].rollsLeft 
         });
+        console.log(`User logged in: ${username}`);
+    });
 
-        // Tell everyone in this match to switch from lobby screen to game screen
-        io.to(matchId).emit('startMatch', { matchId, players: matches[matchId].players });
-        console.log(`Match started: ${matchId} with ${MAX_PLAYERS} players.`);
-    } else {
-        // Notify them they are waiting in queue
-        socket.emit('waitingForPlayers', { current: waitingPlayers.length, required: MAX_PLAYERS });
-    }
+    // Enter matchmaking queue after successful login
+    socket.on('joinQueue', () => {
+        const username = activeSessions[socket.id];
+        if (!username) return;
 
-    // Handle rolling action inside the active match
+        socket.status = 'lobby';
+        if (!waitingPlayers.includes(socket.id)) {
+            waitingPlayers.push(socket.id);
+        }
+
+        if (waitingPlayers.length >= MAX_PLAYERS) {
+            const matchPlayers = waitingPlayers.splice(0, MAX_PLAYERS);
+            const matchId = 'match_' + Date.now();
+
+            matches[matchId] = { players: {} };
+
+            matchPlayers.forEach(id => {
+                const playerSocket = io.sockets.sockets.get(id);
+                if (playerSocket) {
+                    const pName = activeSessions[id];
+                    playerSocket.join(matchId);
+                    playerSocket.status = 'in-match';
+                    playerSocket.currentMatch = matchId;
+                    
+                    matches[matchId].players[id] = {
+                        username: pName,
+                        money: users[pName].money,
+                        rollsLeft: users[pName].rollsLeft
+                    };
+                }
+            });
+
+            io.to(matchId).emit('startMatch', { matchId, players: matches[matchId].players });
+        } else {
+            socket.emit('waitingForPlayers', { current: waitingPlayers.length, required: MAX_PLAYERS });
+        }
+    });
+
+    // Handle rolls inside match
     socket.on('playerRollAction', (data) => {
         const matchId = socket.currentMatch;
+        const username = activeSessions[socket.id];
         if (matchId && matches[matchId] && matches[matchId].players[socket.id]) {
             matches[matchId].players[socket.id].money = data.money;
-            matches[matchId].players[socket.id].rollsLeft = data.rollsLeft;
+            matches[matchId].players[matchId].rollsLeft = data.rollsLeft;
             
+            // Save data permanently to user profile
+            if (users[username]) {
+                users[username].money = data.money;
+                users[username].rollsLeft = data.rollsLeft;
+            }
+
             socket.to(matchId).emit('opponentRolled', data);
         }
     });
 
     socket.on('disconnect', () => {
-        console.log(`Player disconnected: ${socket.id}`);
+        console.log(`Disconnected: ${socket.id}`);
+        delete activeSessions[socket.id];
+        waitingPlayers = waitingPlayers.filter(id => id !== socket.id);
 
-        if (socket.status === 'lobby') {
-            waitingPlayers = waitingPlayers.filter(id => id !== socket.id);
-        } else if (socket.status === 'in-match') {
-            const matchId = socket.currentMatch;
-            if (matches[matchId]) {
+        for (const matchId in matches) {
+            if (matches[matchId].players[socket.id]) {
                 delete matches[matchId].players[socket.id];
                 socket.to(matchId).emit('updateMatchPlayers', matches[matchId].players);
-
                 if (Object.keys(matches[matchId].players).length === 0) {
                     delete matches[matchId];
                 }

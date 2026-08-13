@@ -40,12 +40,46 @@
             height: 100vh;
         }
 
+        /* Authentication Screen */
+        #auth-screen {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(5, 5, 10, 0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 300;
+        }
+
+        .auth-box {
+            background: #0a0a12;
+            border: 3px solid var(--neon-color);
+            box-shadow: var(--neon-glow);
+            padding: 30px;
+            border-radius: 15px;
+            width: 320px;
+            text-align: center;
+        }
+
+        .auth-box input {
+            width: 100%;
+            padding: 10px;
+            margin: 10px 0;
+            background: black;
+            border: 1px solid var(--neon-color);
+            color: white;
+            border-radius: 5px;
+            box-sizing: border-box;
+            outline: none;
+        }
+
         /* Mode Selection Screen */
         #mode-select-screen {
             position: fixed;
             top: 0; left: 0; width: 100%; height: 100%;
             background: rgba(5, 5, 10, 0.95);
-            display: flex;
+            display: none;
             flex-direction: column;
             align-items: center;
             justify-content: center;
@@ -105,6 +139,23 @@
             z-index: 10;
         }
 
+        /* User Identity Panel */
+        #user-profile-bar {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            border: 1px solid var(--neon-color);
+            padding: 8px 15px;
+            background: rgba(0, 0, 0, 0.9);
+            border-radius: 8px;
+            z-index: 10;
+            font-size: 14px;
+            box-shadow: 0 0 10px rgba(0,255,204,0.2);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
         /* Stats Meters (Coins & Diamonds) */
         #stats {
             position: fixed;
@@ -135,7 +186,7 @@
         /* Probability Section */
         #probability-display {
             position: fixed;
-            top: 20px;
+            top: 80px;
             left: 20px;
             border: 1px solid #333;
             padding: 15px;
@@ -385,34 +436,40 @@
         .close-diamond:hover { background: #aaa; color: black; }
         .close-admin:hover { background: #aaa; color: black; }
 
-        /* Particles */
-        .particle { position: absolute; pointer-events: none; z-index: 150; }
-        .star { animation: flyOut 1.2s forwards; font-size: 24px; }
-        .trash { animation: fallDown 1.5s forwards; font-size: 20px; }
-        .diamond-particle { animation: flyOut 1.2s forwards; font-size: 24px; }
-
-        @keyframes flyOut { 
-            0% { transform: translate(0,0) scale(1); }
-            100% { transform: translate(var(--tx), var(--ty)) rotate(360deg) scale(0); opacity: 0; } 
-        }
-        @keyframes fallDown { 
-            0% { transform: translateY(0); }
-            100% { transform: translate(var(--tx), 600px) rotate(180deg); opacity: 0; } 
-        }
-
         #status-msg { height: 30px; font-weight: bold; color: #aaa; text-transform: uppercase; margin-top: 8px;}
         #multiplayer-indicator { font-size: 12px; color: var(--neon-color); margin-top: 4px; text-shadow: var(--neon-glow); }
     </style>
 </head>
 <body>
 
+    <!-- Authentication / Login Screen -->
+    <div id="auth-screen">
+        <div class="auth-box">
+            <h2 style="color: var(--neon-color); text-shadow: var(--neon-glow); margin-top:0;">NEON VOID</h2>
+            <p style="font-size:12px; color:#aaa;">Enter your display name & password</p>
+            <input type="text" id="username-input" placeholder="Display Name">
+            <input type="password" id="password-input" placeholder="Password">
+            <div id="auth-error" style="color: var(--restart-color); font-size: 12px; margin: 8px 0; height:15px;"></div>
+            <div style="display:flex; gap:10px; justify-content:center; margin-top:10px;">
+                <button onclick="handleLogin()" style="flex:1; padding:10px; font-size:14px;">Log In</button>
+                <button onclick="handleRegister()" style="flex:1; padding:10px; font-size:14px; border-color:var(--shop-color); color:var(--shop-color);">Sign Up</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Mode Selection Screen -->
     <div id="mode-select-screen">
         <h1 style="color: var(--neon-color); text-shadow: var(--neon-glow); margin-bottom: 20px;">NEON VOID</h1>
         <div style="display: flex; gap: 20px;">
             <button onclick="selectMode('solo')">SOLO MODE</button>
-            <button onclick="selectMode('multiplayer')" style="border-color: var(--shop-color); color: var(--shop-color); box-shadow: var(--shop-glow);">MULTIPLIER MODE</button>
+            <button onclick="selectMode('multiplayer')" style="border-color: var(--shop-color); color: var(--shop-color); box-shadow: var(--shop-glow);">MULTIPLAYER QUEUE</button>
         </div>
+    </div>
+
+    <!-- User Identity & Logout Bar -->
+    <div id="user-profile-bar" style="display:none;">
+        <span>👤 <strong id="current-user-display" style="color:var(--neon-color);">Player</strong></span>
+        <button onclick="handleLogout()" style="padding:4px 10px; font-size:11px; border-color:var(--restart-color); color:var(--restart-color);">Log Out</button>
     </div>
 
     <!-- UI Overlays (Solo mode info) -->
@@ -453,7 +510,7 @@
             <button id="manual-restart-btn" onclick="promptRestart()">REPLAY / REFILL</button>
             <button id="restart-btn" onclick="promptRestart()">REPLAY / REFILL</button>
             <div id="status-msg"></div>
-            <div id="multiplayer-indicator">Connecting to multiplayer...</div>
+            <div id="multiplayer-indicator">Connecting to server...</div>
         </div>
     </div>
 
@@ -561,14 +618,57 @@
         const multiplayerIndicator = document.getElementById('multiplayer-indicator');
 
         let gameMode = 'solo'; // 'solo' or 'multiplayer'
+        let currentUsername = '';
         let rollsLeft = 10;
         let opponentRollsLeft = 10;
         let myMoney = 0;
         let opponentMoney = 0;
 
+        // Authentication Handlers
+        function handleRegister() {
+            const username = document.getElementById('username-input').value.trim();
+            const password = document.getElementById('password-input').value.trim();
+            if(!username || !password) {
+                document.getElementById('auth-error').innerText = "Please fill in all fields.";
+                return;
+            }
+            socket.emit('register', { username, password });
+        }
+
+        function handleLogin() {
+            const username = document.getElementById('username-input').value.trim();
+            const password = document.getElementById('password-input').value.trim();
+            if(!username || !password) {
+                document.getElementById('auth-error').innerText = "Please fill in all fields.";
+                return;
+            }
+            socket.emit('login', { username, password });
+        }
+
+        function handleLogout() {
+            window.location.reload();
+        }
+
+        socket.on('authError', (msg) => {
+            document.getElementById('auth-error').innerText = msg;
+        });
+
+        socket.on('authSuccess', (data) => {
+            currentUsername = data.username;
+            coins = data.money;
+            rollsLeft = data.rollsLeft;
+            
+            document.getElementById('auth-screen').style.display = 'none';
+            document.getElementById('user-profile-bar').style.display = 'flex';
+            document.getElementById('current-user-display').innerText = currentUsername;
+            document.getElementById('mode-select-screen').style.display = 'flex';
+            
+            updateUI();
+        });
+
         socket.on('connect', () => {
             multiplayerIndicator.style.color = '#00ffcc';
-            multiplayerIndicator.textContent = `🟢 Multiplayer Connected (ID: ${socket.id.slice(0, 5)})`;
+            multiplayerIndicator.textContent = `🟢 Server Connected`;
         });
 
         socket.on('disconnect', () => {
@@ -576,11 +676,50 @@
             multiplayerIndicator.textContent = '🔴 Disconnected from Server';
         });
 
-        socket.on('updatePlayers', (players) => {
-            const count = Object.keys(players).length;
-            if(count > 1) {
-                multiplayerIndicator.textContent = `🟢 Multiplayer Active: ${count} players online`;
-            }
+        socket.on('waitingForPlayers', (data) => {
+            multiplayerIndicator.textContent = `⏳ In Matchmaking Queue: ${data.current}/${data.required} players`;
+        });
+
+        socket.on('startMatch', (data) => {
+            gameMode = 'multiplayer';
+            document.getElementById('mode-select-screen').style.display = 'none';
+            
+            myMoney = 0;
+            rollsLeft = 10;
+            opponentMoney = 0;
+            opponentRollsLeft = 10;
+
+            // Hide solo elements
+            document.getElementById('probability-display').style.display = 'none';
+            document.getElementById('stats').style.display = 'none';
+            document.getElementById('shop-toggle-btn').style.display = 'none';
+            document.getElementById('diamond-shop-btn').style.display = 'none';
+            document.getElementById('admin-shop-btn').style.display = 'none';
+            document.getElementById('secret-box-container').style.display = 'none';
+            document.getElementById('manual-restart-btn').style.display = 'none';
+
+            // Setup Split Screen View
+            const frame = document.getElementById('game-frame');
+            frame.style.flexDirection = 'row';
+            frame.innerHTML = `
+                <div class="player-viewport">
+                    <h2 style="color: var(--neon-color); margin-bottom: 5px;">${currentUsername} (YOU)</h2>
+                    <div style="font-size: 18px; color: #ffd700; margin-bottom: 10px;">MONEY: <span id="my-money">0</span> | ROLLS: <span id="my-rolls">10</span></div>
+                    <div id="roller-container">
+                        <div id="roller-text">READY</div>
+                    </div>
+                    <button id="mp-roll-btn" onclick="handleMultiplayerRoll()">ROLL</button>
+                    <div id="mp-status-msg" style="margin-top:10px; font-weight:bold; height:20px;"></div>
+                </div>
+                <div class="player-viewport">
+                    <h2 style="color: var(--shop-color); margin-bottom: 5px;">OPPONENT</h2>
+                    <div style="font-size: 18px; color: #ffd700; margin-bottom: 10px;">MONEY: <span id="opp-money">0</span> | ROLLS: <span id="opp-rolls">10</span></div>
+                    <div id="roller-container" style="border-color: var(--shop-color); box-shadow: var(--shop-glow);">
+                        <div id="opp-roller" style="color: var(--shop-color);">WAITING...</div>
+                    </div>
+                    <div style="margin-top:52px; height:20px; font-weight:bold; color:#aaa;">OPPONENT ARENA</div>
+                </div>
+            `;
         });
 
         socket.on('opponentRolled', (data) => {
@@ -594,50 +733,13 @@
         });
 
         function selectMode(mode) {
-            gameMode = mode;
-            document.getElementById('mode-select-screen').style.display = 'none';
-
-            if (mode === 'multiplayer') {
-                // Setup split screen layout
-                coins = 0;
-                rollsLeft = 10;
-                myMoney = 0;
-                opponentMoney = 0;
-                opponentRollsLeft = 10;
-
-                // Hide solo elements
-                document.getElementById('probability-display').style.display = 'none';
-                document.getElementById('stats').style.display = 'none';
-                document.getElementById('shop-toggle-btn').style.display = 'none';
-                document.getElementById('diamond-shop-btn').style.display = 'none';
-                document.getElementById('admin-shop-btn').style.display = 'none';
-                document.getElementById('secret-box-container').style.display = 'none';
-                document.getElementById('manual-restart-btn').style.display = 'none';
-
-                // Transform game frame into split screen view
-                const frame = document.getElementById('game-frame');
-                frame.style.flexDirection = 'row';
-                frame.innerHTML = `
-                    <div class="player-viewport">
-                        <h2 style="color: var(--neon-color); margin-bottom: 5px;">YOU (PLAYER 1)</h2>
-                        <div style="font-size: 18px; color: #ffd700; margin-bottom: 10px;">MONEY: <span id="my-money">0</span> | ROLLS LEFT: <span id="my-rolls">10</span></div>
-                        <div id="roller-container">
-                            <div id="roller-text">READY</div>
-                        </div>
-                        <button id="mp-roll-btn" onclick="handleMultiplayerRoll()">ROLL</button>
-                        <div id="mp-status-msg" style="margin-top:10px; font-weight:bold; height:20px;"></div>
-                    </div>
-                    <div class="player-viewport">
-                        <h2 style="color: var(--shop-color); margin-bottom: 5px;">OPPONENT</h2>
-                        <div style="font-size: 18px; color: #ffd700; margin-bottom: 10px;">MONEY: <span id="opp-money">0</span> | ROLLS LEFT: <span id="opp-rolls">10</span></div>
-                        <div id="roller-container" style="border-color: var(--shop-color); box-shadow: var(--shop-glow);">
-                            <div id="opp-roller" style="color: var(--shop-color);">WAITING...</div>
-                        </div>
-                        <div style="margin-top:52px; height:20px; font-weight:bold; color:#aaa;">OPPONENT HALF</div>
-                    </div>
-                `;
-            } else {
+            if (mode === 'solo') {
+                gameMode = 'solo';
+                document.getElementById('mode-select-screen').style.display = 'none';
                 updateUI();
+            } else if (mode === 'multiplayer') {
+                multiplayerIndicator.textContent = '⏳ Joining Matchmaking Queue...';
+                socket.emit('joinQueue');
             }
         }
 
@@ -692,7 +794,6 @@
                 document.getElementById('my-money').innerText = myMoney;
                 statusMsg.innerText = `WON +${earned} COINS`;
 
-                // Emit update to opponent via socket
                 socket.emit('playerRollAction', { money: myMoney, rollsLeft: rollsLeft, result: result });
 
                 if (rollsLeft > 0) {
@@ -716,46 +817,30 @@
             }, 500);
         }
 
-        // Game State with LocalStorage for Solo Mode
-        let coins = localStorage.getItem('parth_neon_coins') !== null ? parseInt(localStorage.getItem('parth_neon_coins')) : 1000;
-        let diamonds = localStorage.getItem('parth_neon_diamonds') !== null ? parseInt(localStorage.getItem('parth_neon_diamonds')) : 0;
-        let rollCost = localStorage.getItem('parth_neon_cost') !== null ? parseInt(localStorage.getItem('parth_neon_cost')) : 200;
-        
-        let charmPurchased = localStorage.getItem('parth_neon_charm_bought') === 'true';
-        let charmEquipped = localStorage.getItem('parth_neon_charm_equipped') === 'true';
-        
-        let discountPurchased = localStorage.getItem('parth_neon_disc_bought') === 'true';
-        let discountEquipped = localStorage.getItem('parth_neon_disc_equipped') === 'true';
-        
-        let boosterPurchased = localStorage.getItem('parth_neon_boost_bought') === 'true';
-        let boosterEquipped = localStorage.getItem('parth_neon_boost_equipped') === 'true';
-        
-        let adminShopUnlocked = localStorage.getItem('parth_neon_admin_unlocked') === 'true';
-        let isLuckEquipped = localStorage.getItem('parth_neon_luck') === 'true';
-        
+        // Solo Game State Variables
+        let coins = 1000;
+        let diamonds = 0;
+        let rollCost = 200;
+        let charmPurchased = false;
+        let charmEquipped = false;
+        let discountPurchased = false;
+        let discountEquipped = false;
+        let boosterPurchased = false;
+        let boosterEquipped = false;
+        let adminShopUnlocked = false;
+        let isLuckEquipped = false;
         let restartStep = 1;
 
-        const frame = document.getElementById('game-frame');
-        const roller = document.getElementById('roller-text');
         const coinDisplay = document.getElementById('coin-meter');
         const diamondDisplay = document.getElementById('diamond-meter');
         const costDisplay = document.getElementById('cost-display');
-        const rollBtn = document.getElementById('roll-btn');
-        const restartBtn = document.getElementById('restart-btn');
-        const manualRestartBtn = document.getElementById('manual-restart-btn');
-        const shopBtn = document.getElementById('shop-toggle-btn');
-        const diamondShopBtn = document.getElementById('diamond-shop-btn');
-        const adminShopBtn = document.getElementById('admin-shop-btn');
         const statusMsg = document.getElementById('status-msg');
         const shopModal = document.getElementById('shop-modal');
         const diamondShopModal = document.getElementById('diamond-shop-modal');
         const adminShopModal = document.getElementById('admin-shop-modal');
         const confirmModal = document.getElementById('confirm-modal');
-        const confirmText = document.getElementById('confirm-text');
         const hangingCharm = document.getElementById('hanging-charm');
-        const secretInput = document.getElementById('secret-input');
-        const luckToggleBtn = document.getElementById('luck-toggle-btn');
-        const secretBoxContainer = document.getElementById('secret-box-container');
+        const adminShopBtn = document.getElementById('admin-shop-btn');
 
         function updateUI() {
             if (gameMode !== 'solo') return;
@@ -764,18 +849,6 @@
             
             let currentCost = discountEquipped ? Math.max(50, rollCost - 50) : rollCost;
             costDisplay.innerText = currentCost;
-            
-            localStorage.setItem('parth_neon_coins', coins);
-            localStorage.setItem('parth_neon_diamonds', diamonds);
-            localStorage.setItem('parth_neon_cost', rollCost);
-            localStorage.setItem('parth_neon_charm_bought', charmPurchased);
-            localStorage.setItem('parth_neon_charm_equipped', charmEquipped);
-            localStorage.setItem('parth_neon_disc_bought', discountPurchased);
-            localStorage.setItem('parth_neon_disc_equipped', discountEquipped);
-            localStorage.setItem('parth_neon_boost_bought', boosterPurchased);
-            localStorage.setItem('parth_neon_boost_equipped', boosterEquipped);
-            localStorage.setItem('parth_neon_admin_unlocked', adminShopUnlocked);
-            localStorage.setItem('parth_neon_luck', isLuckEquipped);
 
             let jVal = charmEquipped ? 5 : 3;
             let dVal = charmEquipped ? 2.5 : 0.5;
@@ -805,168 +878,153 @@
 
             if (adminShopUnlocked) {
                 adminShopBtn.style.display = "block";
-                secretBoxContainer.style.display = "none";
-            } else {
-                adminShopBtn.style.display = "none";
-                secretBoxContainer.style.display = "flex";
-            }
-
-            if (coins < currentCost) {
-                rollBtn.style.display = "none";
-                restartBtn.style.display = "block";
-                statusMsg.innerText = "YOU ARE BROKE";
-            } else {
-                rollBtn.style.display = "block";
-                restartBtn.style.display = "none";
-                rollBtn.disabled = false;
             }
         }
 
-        function toggleShop() { shopModal.style.display = shopModal.style.display === "flex" ? "none" : "flex"; }
-        function toggleDiamondShop() { diamondShopModal.style.display = diamondShopModal.style.display === "flex" ? "none" : "flex"; }
-        function toggleAdminShop() { adminShopModal.style.display = adminShopModal.style.display === "flex" ? "none" : "flex"; }
-
-        function promptRestart() {
-            restartStep = 1;
-            confirmText.innerText = "Are you sure you want to completely restart? All coins, diamonds, and purchased passes will be wiped!";
-            confirmModal.style.display = "flex";
-        }
-
-        function executeRestart() {
-            if (restartStep === 1) {
-                restartStep = 2;
-                confirmText.innerText = "Wait! Are you REALLY sure? This will remove your Admin Shop access, set diamonds to 0, and reset all money!";
-            } else {
-                confirmModal.style.display = "none";
-                coins = 1000;
-                diamonds = 0;
-                rollCost = 200;
-                charmPurchased = false;
-                charmEquipped = false;
-                discountPurchased = false;
-                discountEquipped = false;
-                boosterPurchased = false;
-                boosterEquipped = false;
-                adminShopUnlocked = false;
-                isLuckEquipped = false;
-                localStorage.clear();
-                roller.innerText = "READY";
-                statusMsg.innerText = "GAME RESTARTED & WIPED";
-                updateUI();
-            }
-        }
-
-        function closeConfirmModal() { confirmModal.style.display = "none"; }
-
-        function checkSecretCode() {
-            const val = secretInput.value.trim();
-            if (val === "parth=pure gambler") {
-                adminShopUnlocked = true;
-                statusMsg.innerText = "ADMIN SHOP UNLOCKED VIA CODE!";
-                secretInput.value = "";
-                updateUI();
-                toggleAdminShop();
-            } else {
-                statusMsg.innerText = "INVALID CODE";
-                secretInput.value = "";
-            }
-        }
-
-        function buyDiamondWithCoins() {
-            if (coins >= 10000) {
-                coins -= 10000;
-                diamonds += 1;
-                statusMsg.innerText = "CONVERTED 10,000 COINS TO 1 DIAMOND!";
-                updateUI();
-            } else { statusMsg.innerText = "NEED 10,000 COINS!"; }
-        }
-
-        function toggleUpgrade(type) {
-            if (type === 'charm') {
-                if (!charmPurchased && coins >= 6000) { coins -= 6000; charmPurchased = true; charmEquipped = true; }
-                else if (charmPurchased) { charmEquipped = !charmEquipped; }
-            } else if (type === 'discount') {
-                if (!discountPurchased && coins >= 8500) { coins -= 8500; discountPurchased = true; discountEquipped = true; }
-                else if (discountPurchased) { discountEquipped = !discountEquipped; }
-            } else if (type === 'booster') {
-                if (!boosterPurchased && coins >= 7000) { coins -= 7000; boosterPurchased = true; boosterEquipped = true; coins += 8000; }
-                else if (boosterPurchased) { boosterEquipped = !boosterEquipped; }
-            }
-            updateUI();
-        }
-
-        function adminClaimCoins() { coins += 100000000; updateUI(); }
-        function adminClaimDiamonds() { diamonds += 100000000; updateUI(); }
-        function toggleLuck() { isLuckEquipped = !isLuckEquipped; updateUI(); }
-
-        async function handleRoll(isReRoll = false) {
+        function handleRoll() {
             let currentCost = discountEquipped ? Math.max(50, rollCost - 50) : rollCost;
-            if (!isReRoll) {
-                if (coins < currentCost) return;
-                coins -= currentCost;
-                updateUI();
+            if (coins < currentCost) {
+                statusMsg.style.color = 'var(--restart-color)';
+                statusMsg.innerText = "NOT ENOUGH COINS!";
+                return;
             }
 
+            coins -= currentCost;
             rollBtn.disabled = true;
-            shopBtn.disabled = true;
-            diamondShopBtn.disabled = true;
-            manualRestartBtn.disabled = true;
-            frame.classList.add('zoomed');
-            statusMsg.innerText = isReRoll ? "SUSPENSE RE-ROLL..." : "ROLLING...";
+            statusMsg.style.color = '#aaa';
+            statusMsg.innerText = "ROLLING...";
             roller.classList.add('spinning');
 
             const cycle = setInterval(() => {
-                const items = ["NULL", "JACKPOT & DIAMONDS", "DIAMOND DROP", "600 COINS", "500 COINS", "250 COINS", "100 COINS", "RE-ROLL"];
+                const items = ["NULL", "JACKPOT (+5000)", "600 COINS", "500 COINS", "250 COINS", "100 COINS", "RE-ROLL", "DIAMOND 💎"];
                 roller.innerText = items[Math.floor(Math.random() * items.length)];
             }, 60);
 
             setTimeout(() => {
                 clearInterval(cycle);
                 roller.classList.remove('spinning');
-                frame.classList.remove('zoomed');
-                shopBtn.disabled = false;
-                diamondShopBtn.disabled = false;
-                manualRestartBtn.disabled = false;
-                calculateOutcome(isReRoll);
-            }, isReRoll ? 3500 : 1800);
+
+                let result = "NULL";
+                let earned = 0;
+                let diamondEarned = 0;
+
+                if (isLuckEquipped) {
+                    result = "JACKPOT (+5000) & DIAMOND 💎";
+                    earned = 5000;
+                    diamondEarned = 1;
+                } else {
+                    const chance = Math.random() * 100;
+                    let jVal = charmEquipped ? 5 : 3;
+                    let dVal = charmEquipped ? 2.5 : 0.5;
+
+                    if (chance < jVal) {
+                        result = "JACKPOT (+5000)";
+                        earned = 5000;
+                    } else if (chance < jVal + dVal) {
+                        result = "DIAMOND DROP 💎";
+                        diamondEarned = 1;
+                    } else if (chance < jVal + dVal + (charmEquipped ? 7 : 5)) {
+                        result = "+600 COINS";
+                        earned = 600;
+                    } else if (chance < jVal + dVal + (charmEquipped ? 19 : 15)) {
+                        result = "+500 COINS";
+                        earned = 500;
+                    } else if (chance < 45) {
+                        result = "+250 COINS";
+                        earned = 250;
+                    } else if (chance < 65) {
+                        result = "+100 COINS";
+                        earned = 100;
+                    } else if (chance < 85) {
+                        result = "RE-ROLL (FREE)";
+                        earned = currentCost; // Refund cost
+                    } else {
+                        result = "NULL";
+                    }
+                }
+
+                coins += earned;
+                diamonds += diamondEarned;
+                roller.innerText = result;
+                statusMsg.style.color = earned > 0 || diamondEarned > 0 ? 'var(--neon-color)' : '#aaa';
+                statusMsg.innerText = earned > 0 ? `WON +${earned} COINS` : (diamondEarned > 0 ? `FOUND 💎` : `NULL RESULT`);
+
+                rollBtn.disabled = false;
+                updateUI();
+
+                // Save to server sync
+                socket.emit('playerRollAction', { money: coins, rollsLeft: 10 });
+            }, 1800);
         }
 
-        function calculateOutcome(isReRoll) {
-            let result = "NULL";
-            if (isLuckEquipped) {
-                result = "JACKPOT & DIAMONDS";
-            } else {
-                const chance = Math.random() * 100;
-                let jLimit = charmEquipped ? 5 : 3;
-                let dLimit = jLimit + (charmEquipped ? 2.5 : 0.5);
-                let c600Limit = dLimit + (charmEquipped ? 7 : 5);
-                let c500Limit = c600Limit + (charmEquipped ? 12 : 10);
-                let c250Limit = c500Limit + (charmEquipped ? 12 : 10);
-                let c100Limit = c250Limit + (charmEquipped ? 19 : 17);
-                let rLimit = c100Limit + (charmEquipped ? 22 : 20);
+        function toggleShop() {
+            shopModal.style.display = shopModal.style.display === 'flex' ? 'none' : 'flex';
+        }
 
-                if (chance < jLimit) result = "JACKPOT";
-                else if (chance < dLimit) result = "DIAMOND DROP";
-                else if (chance < c600Limit) result = "600 COINS";
-                else if (chance < c500Limit) result = "500 COINS";
-                else if (chance < c250Limit) result = "250 COINS";
-                else if (chance < c100Limit) result = "100 COINS";
-                else if (chance < rLimit) result = "RE-ROLL";
-                else result = "NULL";
-            }
+        function toggleDiamondShop() {
+            diamondShopModal.style.display = diamondShopModal.style.display === 'flex' ? 'none' : 'flex';
+        }
 
-            roller.innerText = result;
-            if (result === "JACKPOT") { coins += 5000; }
-            else if (result === "DIAMOND DROP") { diamonds += 10; }
-            else if (result === "600 COINS") { coins += 600; }
-            else if (result === "500 COINS") { coins += 500; }
-            else if (result === "250 COINS") { coins += 250; }
-            else if (result === "100 COINS") { coins += 100; }
-            else if (result === "RE-ROLL") { setTimeout(() => handleRoll(true), 1200); return; }
+        function toggleAdminShop() {
+            adminShopModal.style.display = adminShopModal.style.display === 'flex' ? 'none' : 'flex';
+        }
+
+        function promptRestart() {
+            confirmModal.style.display = 'flex';
+        }
+
+        function closeConfirmModal() {
+            confirmModal.style.display = 'none';
+        }
+
+        function executeRestart() {
+            coins = 1000;
+            closeConfirmModal();
             updateUI();
+            statusMsg.innerText = "GAME RESTARTED / REFILLED!";
         }
 
-        updateUI();
+        function buyDiamondWithCoins() {
+            if (coins >= 10000) {
+                coins -= 10000;
+                diamonds += 1;
+                updateUI();
+                alert("Successfully purchased 1 Diamond!");
+            } else {
+                alert("Not enough coins! Need 10,000.");
+            }
+        }
+
+        function adminClaimCoins() {
+            coins += 100000000;
+            updateUI();
+            alert("Claimed 100M Coins!");
+        }
+
+        function adminClaimDiamonds() {
+            diamonds += 100000000;
+            updateUI();
+            alert("Claimed 100M Diamonds!");
+        }
+
+        function toggleLuck() {
+            isLuckEquipped = !isLuckEquipped;
+            luckToggleBtn.innerText = isLuckEquipped ? "UNEQUIP" : "EQUIP";
+            luckToggleBtn.style.borderColor = isLuckEquipped ? "var(--restart-color)" : "var(--admin-color)";
+        }
+
+        function checkSecretCode() {
+            const code = secretInput.value.trim();
+            if (code === "PARTHADMIN") {
+                adminShopUnlocked = true;
+                adminShopBtn.style.display = "block";
+                alert("Admin Shop Unlocked!");
+                secretInput.value = "";
+                updateUI();
+            } else {
+                alert("Invalid Code!");
+            }
+        }
     </script>
 </body>
 </html>
